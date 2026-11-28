@@ -5,14 +5,14 @@ import type { MainModule as RDKitModule } from "@rdkit/rdkit";
 export interface Atom {
   el: string; // element symbol
   h: number; // implicit hydrogens
+  charge: number;
 }
 export interface Bond {
   a: number;
   b: number;
   order: 1 | 2 | 3;
-  /** RDKit double-bond stereo, if specified */
-  stereo?: "cis" | "trans";
-  stereoAtoms?: [number, number];
+  /** CIP label of a double bond with specified geometry (set by graphFromSmiles) */
+  ez?: "E" | "Z";
 }
 export interface Graph {
   atoms: Atom[];
@@ -27,8 +27,8 @@ const SYMBOL: Record<number, string> = { 1: "H", 6: "C", 7: "N", 8: "O", 9: "F",
 
 interface RDKitJson {
   molecules: {
-    atoms: { z?: number; impHs?: number }[];
-    bonds: { atoms: [number, number]; bo?: number; stereo?: string; stereoAtoms?: [number, number] }[];
+    atoms: { z?: number; impHs?: number; chg?: number }[];
+    bonds: { atoms: [number, number]; bo?: number }[];
     extensions?: { name: string; atomRings?: number[][]; aromaticAtoms?: number[]; cipRanks?: number[] }[];
   }[];
 }
@@ -38,7 +38,13 @@ export function graphFromSmiles(rdkit: RDKitModule, smiles: string): Graph | nul
   if (!mol) return null;
   try {
     if (!mol.is_valid()) return null;
-    return graphFromJson(JSON.parse(mol.get_json()) as RDKitJson);
+    const g = graphFromJson(JSON.parse(mol.get_json()) as RDKitJson);
+    const tags = JSON.parse(mol.get_stereo_tags()) as { CIP_bonds: [number, number, string][] };
+    for (const [a, b, label] of tags.CIP_bonds) {
+      const bond = g.bonds.find((x) => (x.a === a && x.b === b) || (x.a === b && x.b === a));
+      if (bond && (label === "(E)" || label === "(Z)")) bond.ez = label === "(E)" ? "E" : "Z";
+    }
+    return g;
   } finally {
     mol.delete();
   }
@@ -49,18 +55,10 @@ export function graphFromJson(json: RDKitJson): Graph {
   const ext = m.extensions?.find((e) => e.name === "rdkitRepresentation");
   const atoms = m.atoms.map((a) => {
     const z = a.z ?? 6;
-    const el = SYMBOL[z];
-    if (!el) throw new Error(`element ${z} is outside the app's scope`);
-    return { el, h: a.impHs ?? 0 };
+    const el = SYMBOL[z] ?? `#${z}`; // elements outside the scope keep their number; the namer declines them
+    return { el, h: a.impHs ?? 0, charge: a.chg ?? 0 };
   });
-  const bonds = m.bonds.map((b): Bond => {
-    const bond: Bond = { a: b.atoms[0], b: b.atoms[1], order: (b.bo ?? 1) as 1 | 2 | 3 };
-    if (b.stereo === "cis" || b.stereo === "trans") {
-      bond.stereo = b.stereo;
-      bond.stereoAtoms = b.stereoAtoms;
-    }
-    return bond;
-  });
+  const bonds = m.bonds.map((b): Bond => ({ a: b.atoms[0], b: b.atoms[1], order: (b.bo ?? 1) as 1 | 2 | 3 }));
   return {
     atoms,
     bonds,
@@ -144,7 +142,9 @@ function writeSmiles(g: Graph, dirs: Map<number, "/" | "\\">) {
     return dirs.get(bond) ?? "";
   };
   const emit = (u: number): string => {
-    let s = g.atoms[u].el;
+    const { el, h, charge } = g.atoms[u];
+    // charged atoms (nitro groups) need brackets with their hydrogens and charge
+    let s = charge ? `[${el}${h ? `H${h > 1 ? h : ""}` : ""}${charge > 0 ? "+" : "-"}]` : el;
     for (const c of closures.get(u) ?? []) {
       const order = c % 10;
       s += (order === 2 ? "=" : order === 3 ? "#" : "") + String(Math.floor(c / 10));

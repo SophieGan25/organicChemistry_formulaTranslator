@@ -47,10 +47,10 @@ describe("E/Z forms", () => {
     expect(withEZForms(rdkit, "CC1=CCCC1", 10)).toHaveLength(1);
   });
 
-  it("writes real stereo that RDKit reads back as cis/trans", () => {
+  it("writes real stereo that RDKit reads back as E or Z", () => {
     for (const f of withEZForms(rdkit, "ClC=CBr", 10)) {
       const g = graphFromSmiles(rdkit, f)!;
-      expect(g.bonds.find((b) => b.order === 2)?.stereo).toMatch(/cis|trans/);
+      expect(g.bonds.find((b) => b.order === 2)?.ez).toMatch(/E|Z/);
     }
   });
 });

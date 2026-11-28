@@ -6,7 +6,7 @@ import { requestIsomers } from "./chem/isomers/isomerClient";
 import { isSurgeFormula } from "./chem/isomers/surgeRun";
 import { MAX_ISOMERS } from "./chem/isomers/isomers";
 import { graphFromSmiles } from "./chem/graph";
-import { nameAlkane } from "./chem/naming/alkane";
+import { nameStructure } from "./chem/naming/namer";
 import { nameText, renderName } from "./chem/names/render";
 
 interface Row {
@@ -37,7 +37,7 @@ export default function App() {
           const mol = rdkit.get_mol(smiles)!;
           try {
             const g = graphFromSmiles(rdkit, smiles);
-            const named = g ? nameAlkane(g) : null;
+            const named = g ? nameStructure(g) : null;
             const name = named?.ok ? nameText(renderName(named.name, "en")) : null;
             return { smiles, svg: mol.get_svg(160, 120), name };
           } finally {

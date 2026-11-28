@@ -9,7 +9,8 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "test": "vitest run",
-    "build:surge": "node wasm/surge/build.mjs"
+    "build:surge": "node wasm/surge/build.mjs",
+    "setup:opsin": "node scripts/setup-opsin.mjs"
   },
   "dependencies": {
     "@rdkit/rdkit": "^2026.9.3",
