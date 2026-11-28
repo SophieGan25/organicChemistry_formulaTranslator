@@ -250,6 +250,8 @@ The step being explained gets a thicker line or a glow, not an extra colour. Pha
 
 When several chains have the same length, the colouring follows the parent chain the IUPAC rules choose.
 
+**As built (first UI).** In drawings the two colours are light bands behind the bonds (blue at 30%, orange at 50%), and the bond lines stay dark. Orange text would have a contrast of only 2.3:1 on white, so the side-group part of a name uses the same orange darkened to `#8F5E00` (5.6:1) with an orange dashed underline. Every element label is dark: RDKit's default red and green labels are switched off.
+
 ### 4.8 Language: English and German
 
 - A **EN | DE** switch in the header changes the language of the **whole app** at once. No page reload is needed, and the current results stay on screen.
@@ -421,6 +423,7 @@ Internally, every input becomes **one canonical structure object** (an RDKit.js 
 | Colouring | RDKit.js highlight colours per atom and bond. A role map (chain or substituent) comes from the namer's parent-chain step | The namer already knows the parent chain, so the colour roles cost no extra work |
 | Export | SVG from RDKit.js, PNG through an HTML `canvas`, PDF through the browser's print dialog and a print stylesheet | No server code |
 | Frontend | React + TypeScript + Vite, tests with Vitest | A standard stack. The build output is static files |
+| Styling | **Tailwind CSS** (build-time), and the typeface **IBM Plex Sans**, served from the app's own files | Design tokens for colour, type and spacing sit in one file (`src/index.css`). The typeface keeps `I` and `l` apart, so `Cl` does not read as `CI`, and it draws a plain zero. No font is loaded from another server (§4.10) |
 | Hosting | Any static host. Recommended: GitHub Pages (§12) | No server to run |
 
 **Open decision: drawing editor instead of the form-based builder.** If phase 0 shows the form builder is too limited (§4.2.1), these open-source editors run fully in the browser:
