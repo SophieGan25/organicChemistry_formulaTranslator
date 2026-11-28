@@ -30,21 +30,21 @@ export async function generateIsomers(
   const isomers: string[] = [];
   let complete = false;
   for (const degree of [2, 4] as const) {
-    // a later stage repeats the earlier ones, so `max` lines are always enough for the missing ones
-    const run = await runSurge(formula, degree, max, deadline);
-    for (const line of run.lines) {
+    // each line is handled as it arrives, so the page already has it if the worker is ended later
+    const run = await runSurge(formula, degree, Number.MAX_SAFE_INTEGER, deadline, (line) => {
       const c = canonicalSmiles(rdkit, line);
-      if (!c || seen.has(c)) continue;
-      seen.add(c);
-      for (const form of withEZForms(rdkit, c, max - isomers.length)) {
-        isomers.push(form);
-        onIsomer?.(form);
+      if (c && !seen.has(c)) {
+        seen.add(c);
+        for (const form of withEZForms(rdkit, c, max - isomers.length)) {
+          isomers.push(form);
+          onIsomer?.(form);
+        }
       }
-      // shortcut: a formula with exactly `max` structures is reported as "at least", fine for a display cap
-      if (isomers.length >= max) return { isomers: isomers.slice(0, max), complete: false };
-    }
-    if (Date.now() > deadline) return { isomers, complete: false };
-    complete = run.complete;
+      return isomers.length >= max; // true stops Surge
+    });
+    // shortcut: a formula with exactly `max` structures is reported as "at least", fine for a display cap
+    if (isomers.length >= max || !run.complete) return { isomers, complete: false };
+    complete = true;
   }
   return { isomers, complete };
 }

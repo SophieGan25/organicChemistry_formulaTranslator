@@ -47,6 +47,8 @@ function twoDifferent(g: Graph, atom: number, nbs: { atom: number }[]): boolean 
  * A structure without stereogenic double bonds is returned unchanged.
  */
 export function withEZForms(rdkit: RDKitModule, smiles: string, limit: number): string[] {
+  // no double bond, no E/Z: the common case for large alkanes, so keep it cheap
+  if (!smiles.includes("=")) return [canonicalSmiles(rdkit, smiles) ?? smiles];
   const g = graphFromSmiles(rdkit, smiles);
   if (!g) return [];
   const sb = stereoBonds(g);

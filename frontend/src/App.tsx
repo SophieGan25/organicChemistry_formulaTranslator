@@ -1,10 +1,9 @@
 // Phase 0 check page: molecular formula → isomers, drawn with RDKit.js.
 // Replaced by the real UI (InputBox, ResultCard, IsomerList …) in phase 2.
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { getBrowserRDKit } from "./chem/rdkit.browser";
 import { requestIsomers } from "./chem/isomers/isomerClient";
-import { isSurgeFormula } from "./chem/isomers/surgeRun";
-import { MAX_ISOMERS } from "./chem/isomers/isomers";
+import { FORMULA_IMPOSSIBLE, FORMULA_TOO_LARGE, isSurgeFormula } from "./chem/isomers/surgeRun";
 import { graphFromSmiles } from "./chem/graph";
 import { nameStructure } from "./chem/naming/namer";
 import { nameText, renderName } from "./chem/names/render";
@@ -20,6 +19,7 @@ export default function App() {
   const [formula, setFormula] = useState("C5H10");
   const [rows, setRows] = useState<Row[]>([]);
   const [status, setStatus] = useState("");
+  const latest = useRef(0); // number of the newest conversion; older ones are ignored when they finish
 
   async function convert(e: React.FormEvent) {
     e.preventDefault();
@@ -30,8 +30,10 @@ export default function App() {
       return;
     }
     setStatus("Working …");
+    const request = ++latest.current;
     try {
       const [rdkit, result] = await Promise.all([getBrowserRDKit(), requestIsomers(f)]);
+      if (request !== latest.current) return; // a newer conversion has started
       setRows(
         result.isomers.map((smiles) => {
           const mol = rdkit.get_mol(smiles)!;
@@ -46,13 +48,18 @@ export default function App() {
         }),
       );
       const n = result.isomers.length;
-      setStatus(
-        result.complete
-          ? `${f} has ${n} possible structure${n === 1 ? "" : "s"}.`
-          : `At least ${MAX_ISOMERS} possible structures. Here are the first ${n}.`,
-      );
+      const structures = `structure${n === 1 ? "" : "s"}`;
+      if (!result.complete && n === 0) setStatus(`${f} has too many possible structures to list. Type a structural formula or a name instead.`);
+      else if (!result.complete) setStatus(`${f} has more than ${n} possible ${structures}. Here ${n === 1 ? "is" : "are"} the first ${n}.`);
+      else if (n === 0) setStatus(`No structure is possible for ${f}.`);
+      else setStatus(`${f} has ${n} possible ${structures}.`);
     } catch (err) {
-      setStatus(`Something went wrong: ${err instanceof Error ? err.message : String(err)}`);
+      if (request !== latest.current) return;
+      const message = err instanceof Error ? err.message : String(err);
+      setRows([]);
+      if (message === FORMULA_IMPOSSIBLE) setStatus(`No structure is possible for ${f}: the number of hydrogen atoms does not fit.`);
+      else if (message === FORMULA_TOO_LARGE) setStatus(`${f} is too large. Structures can be listed for up to 63 atoms other than hydrogen.`);
+      else setStatus(`Something went wrong: ${message}`);
     }
   }
 

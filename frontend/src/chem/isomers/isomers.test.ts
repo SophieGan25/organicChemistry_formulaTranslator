@@ -27,12 +27,15 @@ describe("generateIsomers", () => {
     expect((await generateIsomers(rdkit, "C8H18")).isomers).toHaveLength(18);
   });
 
-  it("stops a huge formula at 50 and still contains the straight chain", async () => {
-    const r = await generateIsomers(rdkit, "C30H62");
+  it("stops a large formula at 50 and still contains the straight chain", async () => {
+    const r = await generateIsomers(rdkit, "C20H42");
     expect(r.complete).toBe(false);
     expect(r.isomers).toHaveLength(50);
-    expect(r.isomers).toContain("C".repeat(30));
+    expect(r.isomers).toContain("C".repeat(20));
   });
+
+  // Not tested here: formulas such as C40H82, where Surge computes for minutes without printing.
+  // Only ending the Web Worker stops that (isomerClient.ts), which needs a browser to test.
 
   it("puts E and Z forms next to each other", async () => {
     const r = await generateIsomers(rdkit, "C5H10");

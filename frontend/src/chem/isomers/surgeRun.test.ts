@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isSurgeFormula, runSurge } from "./surgeRun";
+import { FORMULA_IMPOSSIBLE, FORMULA_TOO_LARGE, isSurgeFormula, runSurge } from "./surgeRun";
 
 const far = () => Date.now() + 10_000;
 
@@ -41,7 +41,13 @@ describe("runSurge (WebAssembly)", () => {
   it("rejects anything that is not a plain formula", async () => {
     expect(isSurgeFormula("C4H10")).toBe(true);
     expect(isSurgeFormula("C2H5Cl")).toBe(true);
-    for (const bad of ["", "-u", "C4H10 -oFILE", "Xx2", "H2O", "c4h10"]) expect(isSurgeFormula(bad)).toBe(false);
+    for (const bad of ["", "-u", "C4H10 -oFILE", "Xx2", "H2O", "c4h10", "Cl2", "HCl"]) expect(isSurgeFormula(bad)).toBe(false);
     await expect(runSurge("-oFILE", 4, 50, far())).rejects.toThrow();
+  });
+
+  it("reports formulas that no molecule can have, and formulas that are too large", async () => {
+    await expect(runSurge("CH5", 4, 50, far())).rejects.toThrow(FORMULA_IMPOSSIBLE);
+    await expect(runSurge("C70H142", 4, 50, far())).rejects.toThrow(FORMULA_TOO_LARGE);
+    await expect(runSurge("C64H130", 4, 50, far())).rejects.toThrow(FORMULA_TOO_LARGE); // would crash Surge
   });
 });

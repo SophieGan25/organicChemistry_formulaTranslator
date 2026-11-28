@@ -39,7 +39,9 @@ export function graphFromSmiles(rdkit: RDKitModule, smiles: string): Graph | nul
   try {
     if (!mol.is_valid()) return null;
     const g = graphFromJson(JSON.parse(mol.get_json()) as RDKitJson);
-    const tags = JSON.parse(mol.get_stereo_tags()) as { CIP_bonds: [number, number, string][] };
+    // E and Z labels need a geometry in the SMILES ('/' or '\'); the labelling is slow for large molecules
+    if (!/[/\\]/.test(smiles)) return g;
+    const tags =JSON.parse(mol.get_stereo_tags()) as { CIP_bonds: [number, number, string][] };
     for (const [a, b, label] of tags.CIP_bonds) {
       const bond = g.bonds.find((x) => (x.a === a && x.b === b) || (x.a === b && x.b === a));
       if (bond && (label === "(E)" || label === "(Z)")) bond.ez = label === "(E)" ? "E" : "Z";
