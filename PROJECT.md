@@ -342,16 +342,43 @@ Version 1 is limited on purpose. IUPAC naming is large, and step-by-step explana
 - Alkanes: straight-chain, branched and cyclo.
 - Alkenes and alkynes, including several multiple bonds (dienes, enynes).
 - E/Z forms of C=C double bonds (same side / opposite sides), see §4.4.
-- Aromatic hydrocarbons: benzene, monosubstituted and disubstituted benzenes (with ortho/meta/para shown next to the numeric locants), toluene and xylene.
-- Substituents: alkyl groups (methyl to decyl, isopropyl, tert-butyl …), halogens (fluoro, chloro, bromo, iodo), nitro.
-- Simple functional groups as the principal group: alcohols (-ol). Possibly also aldehydes, ketones and carboxylic acids, to be confirmed in §12.
+- Aromatic hydrocarbons: benzene with side groups. For two side groups, ortho/meta/para is shown next to the numeric locants.
+- Side groups: alkyl groups (also branched), ring groups (cyclohexyl, phenyl), groups with a double or triple bond (ethenyl), halogens (fluoro, chloro, bromo, iodo), nitro.
+- Alcohols (-ol), including phenol and several -OH groups.
 
-**Out of scope (v1)**
+**Naming rules chosen.** IUPAC editions and school teaching differ in a few places. These choices are fixed for v1:
+
+| Question | Rule in the app | Example | Not used |
+|---|---|---|---|
+| Branched side group | It is named like a small chain, numbered from the point of attachment | `4-(1-methylethyl)heptane` | `isopropyl`, `propan-2-yl` |
+| Benzene with side groups | Systematic name | `methylbenzene` | `toluene` |
+| Parent chain | The chain with the most double and triple bonds, then the longest | `2-ethylbut-1-ene` | Length first (IUPAC 2013): `3-methylidenepentane` |
+| Ring or chain | The ring is the parent, unless the chain carries more -OH groups | `hexylcyclopropane`, `2-cyclohexylethan-1-ol` | `1-cyclopropylhexane` |
+| Locants | Left out where only one position is possible | `chloroethane`, `cyclohexene`, `hexachloroethane` | `1-chloroethane` |
+| Propene | With locant | `prop-1-ene` | `propene` |
+
+Common names that are not used for output (`toluene`, `isobutane` …) stay valid as input, through the common-name dictionary (§7.2).
+
+**Later: compound classes the namer declines today.** They are added last, after phase 4 (see §10, phase 5). Until then the app shows these structures with drawings and formulas, and the explanation says clearly: "Step-by-step naming isn't available for this compound class yet."
+
+| Class | Example | What the namer needs |
+|---|---|---|
+| Ethers | methoxyethane `CCOC` | "alkoxy" prefixes |
+| Aldehydes and ketones | ethanal `CC=O`, propan-2-one `CC(C)=O` | Suffixes -al and -one, the "oxo" prefix, and an order of rank between suffix groups |
+| Carboxylic acids and esters | ethanoic acid `CC(=O)O`, ethyl ethanoate `CCOC(C)=O` | Suffix "-oic acid", and two-word ester names |
+| Amines | methanamine `CN` | Suffix -amine, the "amino" prefix, and N-locants |
+| Double bond between the parent and a side group | methylidenecyclohexane `C=C1CCCCC1` | "ylidene" prefixes |
+| E/Z inside a side group | [(E)-prop-1-enyl]benzene `C/C=C/c1ccccc1` | E/Z labels with locants inside the parentheses |
+| Two equal rings bonded to each other | biphenyl `c1ccccc1-c1ccccc1` | Ring-assembly names (1,1'-biphenyl) |
+| Fused, bridged and spiro rings | naphthalene `c1ccc2ccccc2c1`, spiro[2.2]pentane `C1CC12CC2` | Retained names, and bicyclo and spiro names |
+| Rings with atoms other than carbon | oxirane `C1CO1`, pyridine `c1ccncc1` | Heterocycle names |
+| Chains and rings above 20 carbons | henicosane | Stems above icos- |
+
+Every added class also needs its German words, its part of the name parsers, its explanation steps, reference compounds, and the OPSIN check.
+
+**Out of scope**
 - R/S stereochemistry (mirror-image forms of a carbon with four different groups). Such compounds are still named, with a note: "mirror-image forms (R/S) are not shown."
-- Fused polycyclic systems (including naphthalene), bridged rings, spiro compounds and heterocycles.
 - Inorganic compounds, ions, salts and coordination complexes.
-
-Out-of-scope inputs still get any conversion the cheminformatics library can do safely, such as the molecular formula and rendering. The explanation then says clearly: "Step-by-step naming isn't available for this compound class yet."
 
 ---
 
@@ -478,10 +505,11 @@ chem-formula-translator/
 | Phase | Deliverable |
 |---|---|
 | **0. Spikes** (1 wk) | Answer the §12 questions. Confirm in RDKit.js: `get_json` gives rings, aromaticity and CIP codes, and SVG drawing takes per-atom colours. Surge + nauty compiled to WebAssembly and tested in a Web Worker: **done** (188 KB, 71 KB compressed). RDKit.js `get_json` and coloured SVG: **confirmed**. Still open: set up OPSIN as a pinned JAR for the test job. Decide builder or editor (§7.2). Freeze the v1 chemistry scope |
-| **1. Namer first** (3–4 wk) | The namer is the critical path: colouring, analysis and explanations all depend on it. Rule-based IUPAC namer in TypeScript for alkanes, alkenes and alkynes with step recording and structured names. EN and DE renderers. English and German name parsers. E/Z forms. Both name styles. Reference set and OPSIN round-trip tests from day one |
+| **1. Namer first** (3–4 wk) | **Namer and renderers: done** for the whole v1 scope (§6), checked against OPSIN. **Still open: the name parsers and the explanation texts.** The namer is the critical path: colouring, analysis and explanations all depend on it. Rule-based IUPAC namer in TypeScript for alkanes, alkenes and alkynes with step recording and structured names. EN and DE renderers. English and German name parsers. E/Z forms. Both name styles. Reference set and OPSIN round-trip tests from day one |
 | **2. Core UI** (2–3 wk) | Smart input box with detection, safe corrections and "Did you mean …?". Condensed parser. All formats in one result card. Isomer list. Explanation tabs with highlighting. Chain and substituent colouring. i18n (EN + DE keys) |
 | **3. Builder + analysis + aromatics** (2–3 wk) | Structure Builder with disabled invalid options. Analysis card. Benzene derivatives in the namer |
 | **4. Export + polish** (1–2 wk) | PNG, SVG and print layout. "General steps only" toggle, step-by-step reveal and "Try it first" mode, accessibility pass, CI, deploy to the static host |
+| **5. More compound classes** (last) | The classes the namer declines today (§6, "Later"), one at a time: ethers, aldehydes and ketones, carboxylic acids and esters, amines, "ylidene" side groups and E/Z in side groups, ring assemblies, fused, bridged and spiro rings, heterocycles, chains above 20 carbons |
 
 ---
 
@@ -508,6 +536,6 @@ Answer these before phase 0. The functional groups decide the namer and name-par
 
 1. **Platform:** is a web app correct, or do you want a desktop app (for example, for offline classroom use)? The architecture above assumes a web app.
 2. **Audience level:** secondary-school level explanations, or university level with full IUPAC 2013 rule citations?
-3. **Functional groups:** should v1 cover only hydrocarbons + halo/nitro/alcohol substituents, or also aldehydes, ketones, carboxylic acids, esters and amines?
+3. **Functional groups:** decided: v1 covers hydrocarbons with halogen, nitro and alcohol groups. Ethers, aldehydes, ketones, carboxylic acids, esters, amines and the other declined classes come last (§6 "Later", phase 5).
 4. **Hosting:** the app is static files only, with no server. Recommended: **GitHub Pages** (free for a public repo, 100 GB traffic per month, no commercial use; GitHub logs visitor IP addresses for security, so the privacy notice must say so). The Mac mini with Tailscale Funnel also works, but is no longer needed.
 5. **Word export:** do teachers need an editable DOCX worksheet? If yes, it comes after v1, made in the browser.

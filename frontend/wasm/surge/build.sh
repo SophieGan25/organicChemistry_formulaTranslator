@@ -4,13 +4,14 @@
 # Output: src/chem/isomers/surge.mjs and src/chem/isomers/surge.wasm
 set -euo pipefail
 
-SURGE_TAG=v2.0
-SURGE_SHA=3f8ad4c9ce96f6eef22ff5f25c30bfbdacc09911
+SURGE_SHA=3f8ad4c9ce96f6eef22ff5f25c30bfbdacc09911 # tag v2.0; the commit hash pins the content
 NAUTY_VERSION=2_9_3
+NAUTY_SHA256=9fc4edae04f88a0f5883985be3b39cf7f898fd6cc96e96b9ee25452743cc1b5b
 OUT=/src/src/chem/isomers
 
 cd /tmp
 curl -sSfL -o nauty.tgz "https://users.cecs.anu.edu.au/~bdm/nauty/nauty${NAUTY_VERSION}.tar.gz"
+echo "${NAUTY_SHA256}  nauty.tgz" | sha256sum -c -
 tar xzf nauty.tgz
 curl -sSfL -o surge.tgz "https://github.com/StructureGenerator/surge/archive/${SURGE_SHA}.tar.gz"
 tar xzf surge.tgz
