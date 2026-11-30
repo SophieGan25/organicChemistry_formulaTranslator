@@ -15,13 +15,25 @@ const PALETTE = Object.fromEntries([-1, 0, 1, 6, 7, 8, 9, 17, 35, 53].map((z) =>
 /**
  * `segments`: the rendered name of the structure, or null for a structure without a name (drawn unmarked).
  * The atom numbers in the segments are those of the molecule RDKit builds from `smiles`.
+ * `displayed`: draw the displayed formula (§3), with every atom and every bond; the default is the skeletal formula.
  */
-export function structureSvg(rdkit: RDKitModule, smiles: string, segments: Segment[] | null, width: number, height: number): string {
+export function structureSvg(
+  rdkit: RDKitModule,
+  smiles: string,
+  segments: Segment[] | null,
+  width: number,
+  height: number,
+  displayed = false,
+): string {
   const mol = rdkit.get_mol(smiles);
   if (!mol) return "";
   try {
     if (!mol.is_valid()) return "";
-    const m = (JSON.parse(mol.get_json()) as { molecules: { atoms: unknown[]; bonds: { atoms: [number, number] }[] }[] }).molecules[0];
+    if (displayed) {
+      mol.set_new_coords(); // lay the carbon skeleton out first, so it lies as in the skeletal formula
+      mol.add_hs_in_place(); // each hydrogen becomes an atom of its own, numbered after the other atoms
+    }
+    const m = (JSON.parse(mol.get_json()) as { molecules: { atoms: { z?: number }[]; bonds: { atoms: [number, number] }[] }[] }).molecules[0];
     const details: Record<string, unknown> = {
       width,
       height,
@@ -31,10 +43,17 @@ export function structureSvg(rdkit: RDKitModule, smiles: string, segments: Segme
       fixedBondLength: width / 8, // one bond length for every structure, so a row of drawings looks even
       padding: 0.12,
     };
+    // RDKit writes no letter for a carbon in a chain; a displayed formula shows every C (z is left out for carbon)
+    if (displayed) details.atomLabels = Object.fromEntries(m.atoms.flatMap((a, i) => (a.z === undefined ? [[i, "C"]] : [])));
     if (segments) {
       // atoms no segment lists (the O of an -ol) belong to the parent part of the name
       const roles: Role[] = m.atoms.map(() => "parent");
       for (const s of segments) if (s.role === "substituent") for (const a of s.atoms) roles[a] = "substituent";
+      // a hydrogen takes the colour of the atom it is bound to (§4.7)
+      for (const { atoms: [a, b] } of m.bonds) {
+        if (m.atoms[a].z === 1) roles[a] = roles[b];
+        if (m.atoms[b].z === 1) roles[b] = roles[a];
+      }
       // the bond that holds a side group is drawn as part of that group
       const bondRole = (b: { atoms: [number, number] }): Role =>
         roles[b.atoms[0]] === "substituent" || roles[b.atoms[1]] === "substituent" ? "substituent" : "parent";

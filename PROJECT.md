@@ -130,7 +130,7 @@ A molecular formula alone does **not** define one structure. For example, `C4H10
 
 1. A header states the count: "C4H10 has 2 possible structures".
 2. Every possible structural isomer is shown as **one compact row**: a small skeletal drawing and the name. Example: "butane", "2-methylpropane".
-3. **One row is open at a time.** Opening a row shows its full result card (§4.3) and its Explanation panel. The other rows stay compact, so 50 isomers stay readable.
+3. **One row is open at a time.** Opening a row shows its full result card (§4.3) and its Explanation panel. The other rows stay compact, so 50 isomers stay readable. A second click on the open row closes it again. As built: each row has a small arrow, and the details drop down in a full-width box under the row.
 4. Results and explanations are computed **only for the row that is opened**, not for every isomer up front.
 5. The Explanation panel first explains *why* there are several answers. Example: "The 4 carbons can form one straight chain (butane) or a 3-carbon chain with a branch (2-methylpropane)."
 6. **Order of the rows:** the rows are grouped by type (alkanes, cycloalkanes, alkenes …). Inside each group, straight chains come first, then fewer branches before more branches, then alphabetically. E and Z forms sit next to each other.
@@ -250,7 +250,7 @@ The step being explained gets a thicker line or a glow, not an extra colour. Pha
 
 When several chains have the same length, the colouring follows the parent chain the IUPAC rules choose.
 
-**As built (first UI).** In drawings the two colours are light bands behind the bonds (blue at 30%, orange at 50%), and the bond lines stay dark. Orange text would have a contrast of only 2.3:1 on white, so the side-group part of a name uses the same orange darkened to `#8F5E00` (5.6:1) with an orange dashed underline. Every element label is dark: RDKit's default red and green labels are switched off.
+**As built (first UI).** In drawings the two colours are light bands behind the bonds (blue at 30%, orange at 50%), and the bond lines stay dark. Orange text would have a contrast of only 2.3:1 on white, so the side-group part of a name uses the same orange darkened to `#8F5E00` (5.6:1) with an orange dashed underline. Every element label is dark: RDKit's default red and green labels are switched off. The displayed formula and the condensed formula use the same two colours: each hydrogen has the band of the atom it is bound to, and the condensed text is coloured like the name (main chain bold blue, side groups dark orange).
 
 ### 4.8 Language: English and German
 
@@ -419,7 +419,7 @@ Internally, every input becomes **one canonical structure object** (an RDKit.js 
 | Structure Builder | **Custom React component** (form-based). See the open decision below | Users select options and never draw. The builder's state (chain, bond orders, substituents as group + carbon) becomes SMILES. The valence check runs in the browser, so invalid options are disabled before the user picks them |
 | Common names | A curated JSON dictionary mapping common name → SMILES, about 200 entries, with English and German names | Simple and reviewable |
 | German names | **Per-language renderers** of the namer's structured name (§4.8), and the German name parser above | Output names are rendered in German directly, never translated from an English string |
-| UI translation | **react-i18next** + `en.json` / `de.json` | A standard library. The language switches without a reload |
+| UI translation | **react-i18next** + `en.json` / `de.json` | A standard library. The language switches without a reload. **As built:** a plain typed dictionary in `src/text.tsx`, with no library, while the app has about 40 short texts. The move to react-i18next comes with the explanation texts |
 | Colouring | RDKit.js highlight colours per atom and bond. A role map (chain or substituent) comes from the namer's parent-chain step | The namer already knows the parent chain, so the colour roles cost no extra work |
 | Export | SVG from RDKit.js, PNG through an HTML `canvas`, PDF through the browser's print dialog and a print stylesheet | No server code |
 | Frontend | React + TypeScript + Vite, tests with Vitest | A standard stack. The build output is static files |

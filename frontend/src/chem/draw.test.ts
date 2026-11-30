@@ -22,6 +22,17 @@ describe("structureSvg", () => {
     expect(markColours(svg).size).toBe(2);
   });
 
+  it("draws every hydrogen in a displayed formula, in the colour of its carbon", () => {
+    const named = nameStructure(graphFromSmiles(rdkit, "CCC(C)C")!);
+    if (!named.ok) throw new Error("2-methylbutane must be named");
+    const segments = renderName(named.name, "en");
+    // C5H12: atoms 0 to 4 are carbon, 5 to 16 are hydrogen
+    expect(structureSvg(rdkit, "CCC(C)C", segments, 200, 150)).not.toContain("atom-5");
+    const svg = structureSvg(rdkit, "CCC(C)C", segments, 200, 150, true);
+    expect(svg).toContain("atom-16");
+    expect(markColours(svg).size).toBe(2);
+  });
+
   it("draws a structure without a name unmarked, and no element in red or green", () => {
     const svg = structureSvg(rdkit, "COCCl", null, 200, 150);
     expect(svg).toContain("<svg");
