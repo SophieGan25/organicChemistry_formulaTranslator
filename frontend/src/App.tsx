@@ -1,34 +1,30 @@
-// Molecular formula → every possible structure, drawn and named.
-// One structure is open at a time (§4.4): its details drop down under its row, and a second click closes them.
-// Still to come from the plan: name and SMILES input, the Structure Builder, the Explanation panel, exports.
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+// Formula or name → every possible structure, drawn, named and explained.
+// One input box takes every kind of text (§4.2); the Structure Builder is the way without typing (§4.2.1).
+// One structure is open at a time (§4.4): its result card drops down under its row, and a second click closes it.
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { MainModule as RDKitModule } from "@rdkit/rdkit";
-import { getBrowserRDKit } from "./chem/rdkit.browser";
-import { requestIsomers } from "./chem/isomers/isomerClient";
-import { FORMULA_IMPOSSIBLE, FORMULA_TOO_LARGE, isSurgeFormula } from "./chem/isomers/surgeRun";
-import { graphFromSmiles } from "./chem/graph";
-import { nameStructure, type NameNode } from "./chem/naming/namer";
-import { nameText, renderName, type NameStyle, type Segment } from "./chem/names/render";
-import type { Lang } from "./chem/names/tables";
-import { condensedFormula } from "./chem/condensed";
+import { analyse, degreeOfUnsaturation, family, FAMILY_ORDER, type Family } from "./chem/analysis/analyse";
 import { structureSvg } from "./chem/draw";
+import { EXPLAIN } from "./chem/explain/texts";
+import { graphFromSmiles } from "./chem/graph";
+import { requestIsomers } from "./chem/isomers/isomerClient";
+import { FORMULA_IMPOSSIBLE, FORMULA_TOO_LARGE, formulaCounts } from "./chem/isomers/surgeRun";
+import { nameText, renderName, type NameStyle } from "./chem/names/render";
+import type { Lang } from "./chem/names/tables";
+import { nameStructure } from "./chem/naming/namer";
+import { readInput, type Kind, type Option, type Reading } from "./chem/parsers/input";
+import { getBrowserRDKit } from "./chem/rdkit.browser";
+import { Builder } from "./components/Builder";
+import { Detail, type Row } from "./components/Detail";
+import { BUTTON, Chevron, Formula, PRIMARY, Switch } from "./components/ui";
 import { TEXT, type Status } from "./text";
 
-const EXAMPLES = ["C4H10", "C4H8", "C5H10", "C6H14", "C4H9Cl", "C3H8O"];
+const EXAMPLES = ["C5H10", "C4H9Cl", "CH3CH(CH3)CH3", "2-methylbut-2-ene", "Ethin", "toluene"];
 const FIRST = "C5H10"; // converted on load, so the page opens on real structures and not on an empty frame
 
-interface Row {
-  smiles: string;
-  /** null when the namer does not cover this structure yet (§6, "Later") */
-  name: NameNode | null;
-  thumb: string;
-}
-
 const WRAP = "mx-auto w-full max-w-[90rem] px-6 md:px-12 xl:px-20";
-// §4.7: colour is never the only cue. The main chain is also bold, a side group also has a dashed underline.
-const PARENT = "font-bold text-action";
-const SIDE = "text-side-ink underline decoration-side decoration-dashed decoration-2 underline-offset-4";
-// §4.10: the language and the name style are the only things the app keeps in the browser
+
+// §4.10: the language, the name style and "Try it first" are the only things the app keeps in the browser
 function saved<T extends string>(key: string, options: readonly T[]): T | undefined {
   try {
     const value = localStorage.getItem(key);
@@ -45,116 +41,28 @@ function save(key: string, value: string) {
   }
 }
 
-/** C5H10 with its counts as subscripts */
-const Formula = ({ f }: { f: string }) => <>{f.split(/(\d+)/).map((part, i) => (i % 2 ? <sub key={i}>{part}</sub> : part))}</>;
-
-/** A name coloured like its drawing. `formula`: the text is a formula, so its counts are subscripts. */
-const Name = ({ segments, formula = false }: { segments: Pick<Segment, "text" | "role">[]; formula?: boolean }) => (
-  <>
-    {segments.map((s, i) => (
-      <span key={i} className={s.role === "parent" ? PARENT : SIDE}>
-        {formula ? <Formula f={s.text} /> : s.text}
-      </span>
-    ))}
-  </>
-);
-
-/** A row of choices; the chosen one is filled */
-function Switch<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: [T, string][]; onChange: (v: T) => void }) {
-  return (
-    <div role="group" aria-label={label} className="flex rounded-full border border-ink/40 p-0.5">
-      {options.map(([option, text]) => (
-        <button
-          key={option}
-          type="button"
-          aria-pressed={option === value}
-          onClick={() => onChange(option)}
-          className="h-10 cursor-pointer rounded-full px-3.5 text-sm font-medium transition-ui not-aria-pressed:hover:bg-ink/8 aria-pressed:bg-ink aria-pressed:text-white pointer-fine:h-8"
-        >
-          {text}
-        </button>
-      ))}
-    </div>
-  );
+/** What is on screen below the input box */
+interface Result {
+  status: Status;
+  /** how the input was read (§4.2); missing while nothing was read */
+  read?: { kind: Kind; text: string; changes: Reading["changes"] };
+  /** the structure comes from the Structure Builder, not from typed text */
+  built?: boolean;
+  /** "Did you mean …?" */
+  options: Option[];
+  rows: Row[];
 }
 
-function Detail({ rdkit, row, lang, style }: { rdkit: RDKitModule; row: Row; lang: Lang; style: NameStyle }) {
-  const t = TEXT[lang];
-  const { name, smiles } = row;
-  const drawn = useMemo(() => {
-    const marks = name && renderName(name, "en"); // the atoms of each name part are the same in every language
-    const g = graphFromSmiles(rdkit, smiles);
-    return {
-      skeletal: structureSvg(rdkit, smiles, marks, 440, 300),
-      displayed: structureSvg(rdkit, smiles, marks, 440, 300, true),
-      condensed: g && condensedFormula(g, name),
-    };
-  }, [rdkit, smiles, name]);
-  const shown = name && renderName(name, lang, style);
-  const title = shown ? nameText(shown) : smiles;
-  const other = name && nameText(renderName(name, lang, style === "current" ? "older" : "current"));
-  const facts: [label: string, value: string, className?: string][] = [];
-  if (name) facts.push([t.otherLanguage, nameText(renderName(name, lang === "en" ? "de" : "en", style))]);
-  facts.push(["SMILES", smiles, "font-mono text-[15px]"]);
-
-  return (
-    <div className="animate-fade rounded-2xl border border-line bg-surface p-5 sm:p-6">
-      <div className="grid gap-x-8 gap-y-6 md:grid-cols-2 xl:grid-cols-3">
-        <div className="md:col-span-2 xl:col-span-1">
-          <h3 className="text-[28px] leading-tight tracking-tight wrap-anywhere">{shown ? <Name segments={shown} /> : t.notNamedHeading}</h3>
-          {other && other !== title && (
-            <p className="mt-1 text-sm text-muted">
-              {t.alsoWritten}: {other}
-            </p>
-          )}
-          {name && shown ? (
-            <p className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm">
-              <span className="flex items-center gap-2">
-                <i className="size-3 rounded-full bg-action/30" aria-hidden="true" />
-                <span className={PARENT}>{name.kind === "ring" ? t.mainRing : t.mainChain}</span>
-              </span>
-              {shown.some((s) => s.role === "substituent") && (
-                <span className="flex items-center gap-2">
-                  <i className="size-3 rounded-full bg-side/50" aria-hidden="true" />
-                  <span className={SIDE}>{t.sideGroup}</span>
-                </span>
-              )}
-            </p>
-          ) : (
-            <p className="mt-3">{t.noSteps}</p>
-          )}
-          {[...new Set(name?.stereo.map((s) => s.ez))].sort().map((letter) => (
-            <p key={letter} className="mt-3">
-              {t.ez[letter]}
-            </p>
-          ))}
-          <p className="mt-5 text-sm text-muted">{t.condensed}</p>
-          {drawn.condensed ? (
-            <p className="mt-0.5 text-xl wrap-anywhere">
-              {name ? <Name segments={drawn.condensed} formula /> : <Formula f={drawn.condensed.map((p) => p.text).join("")} />}
-            </p>
-          ) : (
-            <p className="mt-0.5">{t.noCondensed}</p>
-          )}
-          <dl className="mt-4">
-            {facts.map(([label, value, className = ""]) => (
-              <div key={label} className="flex items-baseline justify-between gap-6 border-t border-line py-2.5">
-                <dt className="shrink-0 text-sm text-muted">{label}</dt>
-                <dd className={`text-right wrap-anywhere ${className}`}>{value}</dd>
-              </div>
-            ))}
-          </dl>
-        </div>
-        {(["skeletal", "displayed"] as const).map((kind) => (
-          <figure key={kind}>
-            <figcaption className="text-sm text-muted">{t[kind]}</figcaption>
-            <div className="drawing mt-1" role="img" aria-label={`${t[kind]}: ${title}`} dangerouslySetInnerHTML={{ __html: drawn[kind] }} />
-          </figure>
-        ))}
-      </div>
-    </div>
-  );
+function makeRow(rdkit: RDKitModule, smiles: string): Row | null {
+  const g = graphFromSmiles(rdkit, smiles);
+  if (!g) return null;
+  const named = nameStructure(g);
+  const name = named.ok ? named.name : null;
+  return { smiles, g, name, steps: named.ok ? named.steps : [], analysis: analyse(g), thumb: structureSvg(rdkit, smiles, name && renderName(name, "en"), 240, 150) };
 }
+
+/** A formula keeps its subscripts; a name or SMILES is plain text */
+const Shown = ({ text, kind }: { text: string; kind?: Kind }) => (kind === "molecular" || kind === "condensed" || (!kind && /^(?:[A-Z][a-z]?|\d|[()=#≡–-])+$/.test(text) && /\d/.test(text)) ? <Formula f={text} /> : <>{text}</>);
 
 export default function App() {
   const [lang, setLang] = useState<Lang>(
@@ -162,62 +70,115 @@ export default function App() {
     () => saved("lang", ["en", "de"] as const) ?? (navigator.language.startsWith("de") ? "de" : "en"),
   );
   const [style, setStyle] = useState<NameStyle>(() => saved("nameStyle", ["current", "older"] as const) ?? "current");
+  const [tryFirst, setTryFirst] = useState(() => saved("tryFirst", ["on", "off"] as const) === "on");
+  const [page, setPage] = useState(() => location.hash);
   const [input, setInput] = useState(FIRST);
   const [rdkit, setRdkit] = useState<RDKitModule>();
-  const [rows, setRows] = useState<Row[]>([]);
-  const [open, setOpen] = useState<number | null>(null);
+  const [result, setResult] = useState<Result>({ status: { kind: "working", text: FIRST, n: 0 }, options: [], rows: [] });
+  const [open, setOpen] = useState<string | null>(null);
+  const [others, setOthers] = useState(false); // the group of structures without a name is open
   const [busy, setBusy] = useState(true);
-  const [status, setStatus] = useState<Status>({ kind: "working", text: FIRST, n: 0 });
+  const [building, setBuilding] = useState(false);
   const latest = useRef(0); // number of the newest conversion; older ones are ignored when they finish
   const t = TEXT[lang];
+  const { status, rows } = result;
 
-  const show = (result: Status, found: Row[] = []) => {
-    setStatus(result);
-    setRows(found);
-    setOpen(null);
+  const show = (next: Result) => {
+    setResult(next);
+    // one structure: its card is opened at once; a list: the user picks
+    setOpen(next.rows.length === 1 ? next.rows[0].smiles : null);
+    setOthers(next.rows.every((r) => !r.name));
     setBusy(false);
   };
 
-  function convert(text: string) {
-    const f = text.trim();
-    if (!isSurgeFormula(f)) {
-      ++latest.current; // a conversion that is still running must not replace this message
-      return show({ kind: "unreadable", text: f, n: 0 });
-    }
-    setBusy(true);
-    setStatus({ kind: "working", text: f, n: 0 });
-    void load(f);
-  }
-
-  async function load(f: string) {
+  /** `kind`: the reading the user picked from "Did you mean …?" */
+  async function convert(text: string, kind?: Kind) {
     const request = ++latest.current;
+    setBusy(true);
+    setResult((r) => ({ ...r, status: { kind: "working", text: text.trim(), n: 0 }, options: [] }));
     try {
-      const [kit, result] = await Promise.all([getBrowserRDKit(), requestIsomers(f)]);
+      const kit = await getBrowserRDKit();
       if (request !== latest.current) return; // a newer conversion has started
       setRdkit(kit);
-      const found = result.isomers.map((smiles): Row => {
-        const g = graphFromSmiles(kit, smiles);
-        const named = g ? nameStructure(g) : null;
-        const name = named?.ok ? named.name : null;
-        return { smiles, name, thumb: structureSvg(kit, smiles, name && renderName(name, "en"), 240, 150) };
-      });
-      const n = found.length;
-      show({ kind: result.complete ? (n ? "found" : "none") : "more", text: f, n }, found);
+      const read = readInput(kit, text, kind);
+      if (read.type === "unreadable") return show({ status: { kind: "unreadable", text: text.trim(), n: 0, element: read.element }, options: [], rows: [] });
+      if (read.type === "outOfScope") return show({ status: { kind: "outOfScope", text: read.text, n: 0 }, options: [], rows: [] });
+      if (read.type === "choose") return show({ status: { kind: "choose", text: text.trim(), n: 0 }, options: read.options, rows: [] });
+      const { reading } = read;
+      const how = { kind: reading.kind, text: reading.text, changes: reading.changes };
+      if (reading.kind !== "molecular") return showStructures(kit, reading.smiles, how);
+
+      const f = reading.text;
+      try {
+        const found = await requestIsomers(f);
+        if (request !== latest.current) return;
+        const made = found.isomers.flatMap((smiles) => makeRow(kit, smiles) ?? []);
+        show({ status: { kind: found.complete ? (made.length ? "found" : "none") : "more", text: f, n: made.length }, read: how, options: [], rows: made });
+      } catch (err) {
+        if (request !== latest.current) return;
+        const message = err instanceof Error ? err.message : String(err);
+        const failed: Status["kind"] = message === FORMULA_IMPOSSIBLE ? "impossible" : message === FORMULA_TOO_LARGE ? "tooLarge" : "error";
+        show({ status: { kind: failed, text: failed === "error" ? message : f, n: 0 }, read: how, options: [], rows: [] });
+      }
     } catch (err) {
-      if (request !== latest.current) return;
-      const message = err instanceof Error ? err.message : String(err);
-      if (message === FORMULA_IMPOSSIBLE) show({ kind: "impossible", text: f, n: 0 });
-      else if (message === FORMULA_TOO_LARGE) show({ kind: "tooLarge", text: f, n: 0 });
-      else show({ kind: "error", text: message, n: 0 });
+      if (request === latest.current) show({ status: { kind: "error", text: err instanceof Error ? err.message : String(err), n: 0 }, options: [], rows: [] });
     }
   }
 
-  useEffect(() => void load(FIRST), []); // once, on load
+  function showStructures(kit: RDKitModule, smiles: string[], how?: Result["read"]) {
+    const made = smiles.flatMap((s) => makeRow(kit, s) ?? []);
+    show({ status: { kind: how ? "read" : "built", text: how?.text ?? "", n: made.length }, read: how, options: [], rows: made });
+  }
+
+  // once, on load. The page starts in the "working" state, so the conversion itself can start after the first paint.
+  useEffect(() => queueMicrotask(() => void convert(FIRST)), []);
 
   useEffect(() => {
     document.documentElement.lang = lang;
     document.title = t.title;
   }, [lang, t]);
+
+  useEffect(() => {
+    const onHash = () => setPage(location.hash);
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+
+  // §4.4: rows are grouped by type. In a group: unbranched first, then fewer side groups, then by alphabet.
+  // E and Z forms have the same name apart from the letter, so they stay next to each other.
+  const groups = useMemo(() => {
+    const title = (r: Row) => (r.name ? nameText(renderName(r.name, lang, style)) : r.smiles);
+    const plain = (r: Row) => title(r).replace(/^\([^)]*\)-/, "");
+    const byFamily = new Map<Family, Row[]>();
+    for (const r of rows) {
+      const f = family(r.analysis, !!r.name);
+      byFamily.set(f, [...(byFamily.get(f) ?? []), r]);
+    }
+    return FAMILY_ORDER.flatMap((f) => {
+      const list = byFamily.get(f);
+      if (!list) return [];
+      list.sort((a, b) => (a.name?.prefixes.length ?? 0) - (b.name?.prefixes.length ?? 0) || plain(a).localeCompare(plain(b), lang, { numeric: true }) || title(a).localeCompare(title(b)));
+      return [{ family: f, rows: list.map((r) => ({ row: r, title: title(r) })) }];
+    });
+  }, [rows, lang, style]);
+  const listed = status.kind === "found" || status.kind === "more"; // the rows are the isomers of a molecular formula
+  const counts = listed ? formulaCounts(status.text) : null;
+
+  const languages = (
+    <Switch
+      label={t.language}
+      value={lang}
+      options={[
+        ["en", "EN"],
+        ["de", "DE"],
+      ]}
+      onChange={(v) => {
+        setLang(v);
+        save("lang", v);
+      }}
+    />
+  );
+  if (page === "#privacy") return <Privacy lang={lang} languages={languages} />;
 
   return (
     <div className="flex min-h-svh flex-col">
@@ -227,16 +188,9 @@ export default function App() {
       >
         {t.skip}
       </a>
-      <header className="border-b border-line bg-surface">
+      <header className="border-b border-line bg-surface print:hidden">
         <div className={`${WRAP} flex min-h-16 flex-wrap items-center justify-between gap-x-6 gap-y-2 py-2.5`}>
-          <p className="flex items-center gap-2.5 text-lg font-medium tracking-tight">
-            {/* methylbenzene: the ring is the main chain (blue), the methyl group the side group (orange) */}
-            <svg className="size-6" viewBox="0 0 24 24" fill="none" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path className="stroke-action" d="M10 6l6.06 3.5v7L10 20l-6.06-3.5v-7z" />
-              <path className="stroke-side" d="M16.06 9.5l4.3-2.5" />
-            </svg>
-            {t.brand}
-          </p>
+          <Brand lang={lang} />
           <div className="flex flex-wrap items-center gap-2">
             <Switch
               label={t.nameStyle}
@@ -250,135 +204,219 @@ export default function App() {
                 save("nameStyle", v);
               }}
             />
-            <Switch
-              label={t.language}
-              value={lang}
-              options={[
-                ["en", "EN"],
-                ["de", "DE"],
-              ]}
-              onChange={(v) => {
-                setLang(v);
-                save("lang", v);
-              }}
-            />
+            {languages}
           </div>
         </div>
       </header>
 
-      <main id="main" className={`${WRAP} flex-1 pt-10 pb-16`}>
-        <h1 className="max-w-4xl animate-rise text-4xl text-balance leading-[1.05] font-medium tracking-[-0.03em] sm:text-5xl">
-          {t.heading}
-        </h1>
-        <p className="mt-4 max-w-[62ch] animate-rise text-lg [animation-delay:80ms]">
-          {t.lead(<Formula f="C5H10" />)}
-        </p>
-        <form
-          className="mt-7 animate-rise [animation-delay:160ms]"
-          onSubmit={(e) => {
-            e.preventDefault();
-            convert(input);
-          }}
-        >
-          <label htmlFor="formula" className="text-sm font-medium">
-            {t.formula}
-          </label>
-          <div className="mt-2 flex max-w-xl gap-2">
-            <input
-              id="formula"
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              autoComplete="off"
-              autoCapitalize="off"
-              spellCheck={false}
-              className="h-13 min-w-0 flex-1 rounded-xl border border-ink/55 bg-surface px-4 text-lg transition-ui focus-visible:border-action"
-            />
-            <button
-              type="submit"
-              className="h-13 cursor-pointer rounded-xl bg-action px-6 font-medium text-white transition-ui hover:-translate-y-px hover:bg-action-strong active:translate-y-px active:scale-[.985]"
-            >
-              {t.convert}
+      <main id="main" className={`${WRAP} flex-1 pt-10 pb-16 print:p-0`}>
+        <div className="print:hidden">
+          <h1 className="max-w-4xl animate-rise text-4xl text-balance leading-[1.05] font-medium tracking-[-0.03em] sm:text-5xl">{t.heading}</h1>
+          <p className="mt-4 max-w-[62ch] animate-rise text-lg [animation-delay:80ms]">{t.lead}</p>
+          <form
+            className="mt-7 animate-rise [animation-delay:160ms]"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void convert(input);
+            }}
+          >
+            <label htmlFor="formula" className="text-sm font-medium">
+              {t.input}
+            </label>
+            <div className="mt-2 flex max-w-2xl flex-wrap gap-2">
+              {/* §4.2: no warnings while typing; the text is read only after "Convert" */}
+              <input
+                id="formula"
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                aria-describedby="formula-help"
+                autoComplete="off"
+                autoCapitalize="off"
+                autoCorrect="off"
+                spellCheck={false}
+                className="h-13 min-w-0 flex-1 basis-64 rounded-xl border border-ink/55 bg-surface px-4 text-lg transition-ui focus-visible:border-action"
+              />
+              <button type="submit" className={`${PRIMARY} h-13 px-6`}>
+                {t.convert}
+              </button>
+            </div>
+            <p id="formula-help" className="mt-2 max-w-2xl text-sm text-muted">
+              {t.inputHelp}
+            </p>
+          </form>
+          <div className="mt-4 flex animate-rise flex-wrap items-center gap-2 [animation-delay:160ms]">
+            <span className="mr-1 text-sm text-muted">{t.examples}</span>
+            {EXAMPLES.map((f) => (
+              <button
+                key={f}
+                type="button"
+                onClick={() => {
+                  setInput(f);
+                  void convert(f);
+                }}
+                className="h-11 cursor-pointer rounded-full border border-ink/40 px-4 transition-ui hover:border-ink hover:bg-ink/5 active:scale-[.97] pointer-fine:h-9"
+              >
+                <Shown text={f} />
+              </button>
+            ))}
+            <button type="button" aria-expanded={building} onClick={() => setBuilding(!building)} disabled={!rdkit} className={`${BUTTON} ml-auto disabled:opacity-50`}>
+              {t.build}
             </button>
           </div>
-        </form>
-        <div className="mt-4 flex animate-rise flex-wrap items-center gap-2 [animation-delay:160ms]">
-          <span className="mr-1 text-sm text-muted">{t.examples}</span>
-          {EXAMPLES.map((f) => (
-            <button
-              key={f}
-              type="button"
-              onClick={() => {
-                setInput(f);
-                convert(f);
+
+          {building && rdkit && (
+            <Builder
+              rdkit={rdkit}
+              lang={lang}
+              style={style}
+              onClose={() => setBuilding(false)}
+              onShow={(smiles) => {
+                ++latest.current; // a conversion that is still running must not replace the built structure
+                showStructures(rdkit, [smiles]);
+                document.getElementById("structures")?.scrollIntoView({ behavior: "smooth", block: "start" });
               }}
-              className="h-11 cursor-pointer rounded-full border border-ink/40 px-4 transition-ui hover:border-ink hover:bg-ink/5 active:scale-[.97] pointer-fine:h-9"
-            >
-              <Formula f={f} />
-            </button>
-          ))}
+            />
+          )}
         </div>
 
-        <section aria-labelledby="structures" className="mt-10">
+        <section aria-labelledby="structures" className="mt-10 scroll-mt-4 print:mt-0">
           <h2 id="structures" className="sr-only">
             {t.structures}
           </h2>
-          <p role="status" data-testid="status" className="min-h-8 text-2xl leading-8 font-medium tracking-tight">
-            {t.status(status, <Formula f={status.text} />)}
-          </p>
-          <ul
-            aria-busy={busy}
-            // dense: the open details take a full row under their card, and the cards after it stay in place
-            className={`mt-6 grid grid-flow-row-dense gap-3 transition-opacity duration-150 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 ${busy ? "opacity-50" : ""}`}
-          >
-            {busy && rows.length === 0
-              ? Array.from({ length: 8 }, (_, i) => <li key={i} className="h-24 animate-pulse rounded-xl bg-ink/5 sm:h-56" />)
-              : rows.map((r, i) => {
-                  const title = r.name ? nameText(renderName(r.name, lang, style)) : r.smiles;
-                  return (
-                    <Fragment key={r.smiles}>
-                      <li>
-                        <button
-                          type="button"
-                          aria-expanded={i === open}
-                          onClick={() => setOpen(i === open ? null : i)}
-                          className="group flex h-full w-full cursor-pointer items-center gap-3 rounded-xl border border-line bg-surface p-3 text-left transition-ui hover:-translate-y-0.5 hover:border-ink/40 hover:shadow-[0_8px_24px_rgb(22_25_29/0.08)] active:translate-y-0 aria-expanded:border-action aria-expanded:ring-1 aria-expanded:ring-action sm:flex-col sm:items-stretch sm:gap-2"
-                        >
-                          <span className="drawing block w-24 shrink-0 sm:w-full" aria-hidden="true" dangerouslySetInnerHTML={{ __html: r.thumb }} />
-                          <span className="flex min-w-0 flex-1 items-center gap-2 sm:flex-none sm:px-1 sm:pb-1">
-                            <span className="min-w-0 flex-1 leading-snug font-medium wrap-anywhere">
-                              {r.name ? title : <code className="font-mono text-[15px]">{title}</code>}
-                              {!r.name && <span className="block text-sm font-normal text-muted">{t.notNamed}</span>}
-                            </span>
-                            <svg
-                              className="size-5 shrink-0 text-muted transition-[rotate] duration-150 group-aria-expanded:rotate-180"
-                              viewBox="0 0 20 20"
-                              fill="none"
-                              stroke="currentColor"
-                              strokeWidth="2"
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              aria-hidden="true"
-                            >
-                              <path d="M5 7.5l5 5 5-5" />
-                            </svg>
-                          </span>
+          <div className="print:hidden">
+            {result.read && !busy && (
+              <p data-testid="read-as" className="mb-1 text-sm text-muted">
+                {t.readAs(<Shown text={result.read.text} kind={result.read.kind} />, t.kinds[result.read.kind])}
+                {result.read.changes.length > 0 && ` ${t.changed}: ${result.read.changes.map((c) => t.changes[c]).join(", ")}.`}
+              </p>
+            )}
+            <p role="status" data-testid="status" className="min-h-8 max-w-5xl text-2xl leading-8 font-medium tracking-tight text-balance">
+              {t.status(status, <Shown text={status.text} kind={result.read?.kind} />)}
+            </p>
+            {result.options.length > 0 && (
+              <div role="group" aria-label={t.didYouMean} className="mt-4 flex flex-wrap items-center gap-2">
+                <span className="mr-1">{t.didYouMean}</span>
+                {result.options.map((o) => (
+                  <button
+                    key={o.text + (o.kind ?? "")}
+                    type="button"
+                    className={BUTTON}
+                    onClick={() => {
+                      setInput(o.text);
+                      void convert(o.text, o.kind);
+                    }}
+                  >
+                    <Shown text={o.text} kind={o.kind} />
+                    {o.kind && <span className="font-normal text-muted">({t.kinds[o.kind]})</span>}
+                  </button>
+                ))}
+              </div>
+            )}
+            {status.kind === "unreadable" && (
+              <p className="mt-4 flex flex-wrap items-center gap-3">
+                {t.orBuild}
+                <button type="button" className={BUTTON} disabled={!rdkit} onClick={() => setBuilding(true)}>
+                  {t.build}
+                </button>
+              </p>
+            )}
+            {/* §4.4: why a formula has several answers, and what all of them share */}
+            {listed && rows.length > 1 && counts && (
+              <details className="mt-4 max-w-4xl rounded-xl border border-line bg-surface px-4 py-3">
+                <summary className="cursor-pointer font-medium">{EXPLAIN[lang].isomers.title}</summary>
+                <p className="mt-2">{EXPLAIN[lang].isomers.rule}</p>
+                <p className="mt-2">
+                  <Formula f={EXPLAIN[lang].isomers.example(status.text, groups.map((gr) => `${gr.rows.length} × ${EXPLAIN[lang].families[gr.family]}`).join(", "))} />
+                </p>
+                <p className="mt-2">{EXPLAIN[lang].isomers.dbe(degreeOfUnsaturation(counts))}</p>
+              </details>
+            )}
+          </div>
+
+          <div aria-busy={busy} className={`transition-opacity duration-150 ${busy ? "opacity-50" : ""}`}>
+            {busy && rows.length === 0 && (
+              <ul className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                {Array.from({ length: 8 }, (_, i) => (
+                  <li key={i} className="h-24 animate-pulse rounded-xl bg-ink/5 sm:h-56" />
+                ))}
+              </ul>
+            )}
+            {groups.map((group) => {
+              const closed = group.family === "other" && !others && listed;
+              return (
+                <section key={group.family} aria-label={EXPLAIN[lang].families[group.family]} className="mt-6">
+                  {listed &&
+                    (group.family === "other" ? (
+                      <h3 className="print:hidden">
+                        <button type="button" aria-expanded={others} onClick={() => setOthers(!others)} className="group flex min-h-11 cursor-pointer items-center gap-2 text-left font-medium">
+                          <Chevron className="text-muted group-aria-expanded:rotate-180" />
+                          {EXPLAIN[lang].families.other}
+                          <span className="font-normal text-muted">· {group.rows.length}</span>
                         </button>
-                      </li>
-                      {i === open && rdkit && (
-                        <li className="col-span-full">
-                          <Detail rdkit={rdkit} row={r} lang={lang} style={style} />
-                        </li>
-                      )}
-                    </Fragment>
-                  );
-                })}
-          </ul>
+                      </h3>
+                    ) : (
+                      <h3 className="font-medium print:hidden">
+                        {EXPLAIN[lang].families[group.family]} <span className="font-normal text-muted">· {group.rows.length}</span>
+                      </h3>
+                    ))}
+                  {!closed && (
+                    // dense: the open card takes a full row under its box, and the boxes after it stay in place
+                    <ul className="mt-2 grid grid-flow-row-dense gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 print:block">
+                      {group.rows.map(({ row: r, title }) => (
+                        <Fragment key={r.smiles}>
+                          {/* one structure: its card is the result, and a box to open it would only repeat it */}
+                          <li className={rows.length === 1 ? "hidden" : "print:hidden"}>
+                            <button
+                              type="button"
+                              aria-expanded={r.smiles === open}
+                              onClick={() => setOpen(r.smiles === open ? null : r.smiles)}
+                              className="group flex h-full w-full cursor-pointer items-center gap-3 rounded-xl border border-line bg-surface p-3 text-left transition-ui hover:-translate-y-0.5 hover:border-ink/40 hover:shadow-[0_8px_24px_rgb(22_25_29/0.08)] active:translate-y-0 aria-expanded:border-action aria-expanded:ring-1 aria-expanded:ring-action sm:flex-col sm:items-stretch sm:gap-2"
+                            >
+                              <span className="drawing block w-24 shrink-0 sm:w-full" aria-hidden="true" dangerouslySetInnerHTML={{ __html: r.thumb }} />
+                              <span className="flex min-w-0 flex-1 items-center gap-2 sm:flex-none sm:px-1 sm:pb-1">
+                                <span className="min-w-0 flex-1 leading-snug font-medium wrap-anywhere">
+                                  {r.name ? title : <code className="font-mono text-[15px]">{title}</code>}
+                                  {!r.name && <span className="block text-sm font-normal text-muted">{t.notNamed}</span>}
+                                </span>
+                                <Chevron className="text-muted group-aria-expanded:rotate-180" />
+                              </span>
+                            </button>
+                          </li>
+                          {r.smiles === open && rdkit && (
+                            <li className="col-span-full">
+                              <Detail
+                                rdkit={rdkit}
+                                row={r}
+                                lang={lang}
+                                style={style}
+                                tryFirst={tryFirst}
+                                onTryFirst={(on) => {
+                                  setTryFirst(on);
+                                  save("tryFirst", on ? "on" : "off");
+                                }}
+                                fromName={result.read?.kind === "name" || result.read?.kind === "common"}
+                              />
+                            </li>
+                          )}
+                        </Fragment>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+              );
+            })}
+          </div>
         </section>
       </main>
 
-      <footer className="border-t border-line">
+      <footer className="border-t border-line print:hidden">
         <div className={`${WRAP} flex flex-wrap justify-between gap-x-8 gap-y-2 py-6 text-sm text-muted`}>
-          <p>{t.privacy}</p>
+          <p>
+            {t.privacy}{" "}
+            <a className="underline underline-offset-2 hover:text-ink" href="#privacy">
+              {t.privacyLink}
+            </a>
+          </p>
           <p>
             {t.credits(
               <a className="underline underline-offset-2 hover:text-ink" href="https://github.com/StructureGenerator/surge">
@@ -391,6 +429,51 @@ export default function App() {
           </p>
         </div>
       </footer>
+    </div>
+  );
+}
+
+const Brand = ({ lang }: { lang: Lang }) => (
+  <p className="flex items-center gap-2.5 text-lg font-medium tracking-tight">
+    {/* methylbenzene: the ring is the main chain (blue), the methyl group the side group (orange) */}
+    <svg className="size-6" viewBox="0 0 24 24" fill="none" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path className="stroke-action" d="M10 6l6.06 3.5v7L10 20l-6.06-3.5v-7z" />
+      <path className="stroke-side" d="M16.06 9.5l4.3-2.5" />
+    </svg>
+    {TEXT[lang].brand}
+  </p>
+);
+
+/** The privacy notice (§4.10) and the licences of the software the app uses */
+function Privacy({ lang, languages }: { lang: Lang; languages: ReactNode }) {
+  const t = TEXT[lang];
+  return (
+    <div className="flex min-h-svh flex-col">
+      <header className="border-b border-line bg-surface">
+        <div className={`${WRAP} flex min-h-16 items-center justify-between gap-6 py-2.5`}>
+          <Brand lang={lang} />
+          <div className="flex flex-wrap items-center gap-2">
+            <a href="#" className={BUTTON}>
+              {t.back}
+            </a>
+            {languages}
+          </div>
+        </div>
+      </header>
+      <main className={`${WRAP} flex-1 pt-10 pb-16`}>
+        <h1 className="text-4xl font-medium tracking-[-0.03em]">{t.privacyPage.title}</h1>
+        {t.privacyPage.sections.map(([heading, text]) => (
+          <section key={heading} className="mt-8 max-w-[70ch]">
+            <h2 className="text-xl font-medium">{heading}</h2>
+            <p className="mt-2">{text}</p>
+          </section>
+        ))}
+        <p className="mt-4">
+          <a className="text-action underline underline-offset-2" href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">
+            {t.privacyPage.host}
+          </a>
+        </p>
+      </main>
     </div>
   );
 }

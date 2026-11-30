@@ -16,14 +16,22 @@ const PALETTE = Object.fromEntries([-1, 0, 1, 6, 7, 8, 9, 17, 35, 53].map((z) =>
  * `segments`: the rendered name of the structure, or null for a structure without a name (drawn unmarked).
  * The atom numbers in the segments are those of the molecule RDKit builds from `smiles`.
  * `displayed`: draw the displayed formula (§3), with every atom and every bond; the default is the skeletal formula.
+ * `focus`: only these atoms are marked (the step being explained, §4.5); the default is every atom.
+ * `locants`: atoms in numbering order; each is drawn as its number (1, 2, 3 …).
  */
+export interface DrawOptions {
+  displayed?: boolean;
+  focus?: number[];
+  locants?: number[];
+}
+
 export function structureSvg(
   rdkit: RDKitModule,
   smiles: string,
   segments: Segment[] | null,
   width: number,
   height: number,
-  displayed = false,
+  { displayed = false, focus, locants }: DrawOptions = {},
 ): string {
   const mol = rdkit.get_mol(smiles);
   if (!mol) return "";
@@ -45,6 +53,7 @@ export function structureSvg(
     };
     // RDKit writes no letter for a carbon in a chain; a displayed formula shows every C (z is left out for carbon)
     if (displayed) details.atomLabels = Object.fromEntries(m.atoms.flatMap((a, i) => (a.z === undefined ? [[i, "C"]] : [])));
+    if (locants) details.atomLabels = { ...(details.atomLabels as object), ...Object.fromEntries(locants.map((a, i) => [a, displayed ? `C<sub>${i + 1}</sub>` : String(i + 1)])) };
     if (segments) {
       // atoms no segment lists (the O of an -ol) belong to the parent part of the name
       const roles: Role[] = m.atoms.map(() => "parent");
@@ -57,9 +66,11 @@ export function structureSvg(
       // the bond that holds a side group is drawn as part of that group
       const bondRole = (b: { atoms: [number, number] }): Role =>
         roles[b.atoms[0]] === "substituent" || roles[b.atoms[1]] === "substituent" ? "substituent" : "parent";
+      // a hydrogen is in focus with the atom it is bound to
+      const marked = (a: number) => !focus || focus.includes(a) || (m.atoms[a].z === 1 && m.bonds.some((b) => b.atoms.includes(a) && b.atoms.some((x) => x !== a && focus.includes(x))));
       Object.assign(details, {
-        atoms: m.atoms.map((_, i) => i),
-        bonds: m.bonds.map((_, i) => i),
+        atoms: m.atoms.map((_, i) => i).filter(marked),
+        bonds: m.bonds.map((_, i) => i).filter((i) => m.bonds[i].atoms.every(marked)),
         highlightAtomColors: Object.fromEntries(roles.map((r, i) => [i, MARK[r]])),
         highlightBondColors: Object.fromEntries(m.bonds.map((b, i) => [i, MARK[bondRole(b)]])),
         highlightBondWidthMultiplier: 12,

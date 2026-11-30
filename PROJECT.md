@@ -419,7 +419,7 @@ Internally, every input becomes **one canonical structure object** (an RDKit.js 
 | Structure Builder | **Custom React component** (form-based). See the open decision below | Users select options and never draw. The builder's state (chain, bond orders, substituents as group + carbon) becomes SMILES. The valence check runs in the browser, so invalid options are disabled before the user picks them |
 | Common names | A curated JSON dictionary mapping common name → SMILES, about 200 entries, with English and German names | Simple and reviewable |
 | German names | **Per-language renderers** of the namer's structured name (§4.8), and the German name parser above | Output names are rendered in German directly, never translated from an English string |
-| UI translation | **react-i18next** + `en.json` / `de.json` | A standard library. The language switches without a reload. **As built:** a plain typed dictionary in `src/text.tsx`, with no library, while the app has about 40 short texts. The move to react-i18next comes with the explanation texts |
+| UI translation | **react-i18next** + `en.json` / `de.json` | A standard library. The language switches without a reload. **As built:** typed dictionaries with no library: `src/text.tsx` for the UI and `src/chem/explain/texts.ts` for the explanation steps. The German object has the type of the English one, so a missing text does not compile, and a third language is one more object. There are no JSON files |
 | Colouring | RDKit.js highlight colours per atom and bond. A role map (chain or substituent) comes from the namer's parent-chain step | The namer already knows the parent chain, so the colour roles cost no extra work |
 | Export | SVG from RDKit.js, PNG through an HTML `canvas`, PDF through the browser's print dialog and a print stylesheet | No server code |
 | Frontend | React + TypeScript + Vite, tests with Vitest | A standard stack. The build output is static files |
@@ -508,10 +508,10 @@ chem-formula-translator/
 | Phase | Deliverable |
 |---|---|
 | **0. Spikes** (1 wk) | Answer the §12 questions. Confirm in RDKit.js: `get_json` gives rings, aromaticity and CIP codes, and SVG drawing takes per-atom colours. Surge + nauty compiled to WebAssembly and tested in a Web Worker: **done** (188 KB, 71 KB compressed). RDKit.js `get_json` and coloured SVG: **confirmed**. Still open: set up OPSIN as a pinned JAR for the test job. Decide builder or editor (§7.2). Freeze the v1 chemistry scope |
-| **1. Namer first** (3–4 wk) | **Namer and renderers: done** for the whole v1 scope (§6), checked against OPSIN. **Still open: the name parsers and the explanation texts.** The namer is the critical path: colouring, analysis and explanations all depend on it. Rule-based IUPAC namer in TypeScript for alkanes, alkenes and alkynes with step recording and structured names. EN and DE renderers. English and German name parsers. E/Z forms. Both name styles. Reference set and OPSIN round-trip tests from day one |
-| **2. Core UI** (2–3 wk) | Smart input box with detection, safe corrections and "Did you mean …?". Condensed parser. All formats in one result card. Isomer list. Explanation tabs with highlighting. Chain and substituent colouring. i18n (EN + DE keys) |
-| **3. Builder + analysis + aromatics** (2–3 wk) | Structure Builder with disabled invalid options. Analysis card. Benzene derivatives in the namer |
-| **4. Export + polish** (1–2 wk) | PNG, SVG and print layout. "General steps only" toggle, step-by-step reveal and "Try it first" mode, accessibility pass, CI, deploy to the static host |
+| **1. Namer first** (3–4 wk) | **Done** for the whole v1 scope (§6): namer, renderers, name parser for English and German, explanation texts. Names are checked against OPSIN. The namer is the critical path: colouring, analysis and explanations all depend on it. Rule-based IUPAC namer in TypeScript for alkanes, alkenes and alkynes with step recording and structured names. EN and DE renderers. English and German name parsers. E/Z forms. Both name styles. Reference set and OPSIN round-trip tests from day one |
+| **2. Core UI** (2–3 wk) | **Done.** Smart input box with detection, safe corrections and "Did you mean …?". Condensed parser. All formats in one result card. Isomer list. Explanation tabs with highlighting. Chain and substituent colouring. i18n (EN + DE keys) |
+| **3. Builder + analysis + aromatics** (2–3 wk) | **Done.** Structure Builder with disabled invalid options. Analysis card. Benzene derivatives in the namer |
+| **4. Export + polish** (1–2 wk) | **Done** (see §13 for what differs from the plan). PNG, SVG and print layout. "General steps only" toggle, step-by-step reveal and "Try it first" mode, accessibility pass, CI, deploy to the static host |
 | **5. More compound classes** (last) | The classes the namer declines today (§6, "Later"), one at a time: ethers, aldehydes and ketones, carboxylic acids and esters, amines, "ylidene" side groups and E/Z in side groups, ring assemblies, fused, bridged and spiro rings, heterocycles, chains above 20 carbons |
 
 ---
@@ -542,3 +542,41 @@ Answer these before phase 0. The functional groups decide the namer and name-par
 3. **Functional groups:** decided: v1 covers hydrocarbons with halogen, nitro and alcohol groups. Ethers, aldehydes, ketones, carboxylic acids, esters, amines and the other declined classes come last (§6 "Later", phase 5).
 4. **Hosting:** decided: **GitHub Pages**, from the public repository `organicChemistry_formulaTranslator`. The site is https://sophiegan25.github.io/organicChemistry_formulaTranslator/. Every push to `main` is built, tested and published by GitHub Actions. Limits: 100 GB traffic per month, no commercial use, and GitHub logs visitor IP addresses for security, so the privacy notice must say so.
 5. **Word export:** do teachers need an editable DOCX worksheet? If yes, it comes after v1, made in the browser.
+
+---
+
+## 13. As built
+
+This section lists what the app does today where the text above leaves a choice open, and where the app differs from the plan.
+
+**Input (§4.2)**
+- One box reads molecular formulas, condensed formulas, SMILES, systematic names (English and German, both name styles) and about 130 common names. The kind is detected after "Convert" in this order: molecular formula, common name, systematic name, condensed formula, SMILES.
+- Text that is both a molecular formula and SMILES (`CO`: carbon monoxide or methanol) is never decided by the app: both readings are offered.
+- A name without locants is read as every structure for which the name is right: `methylpropane` is 2-methylpropane, `dichloroethane` gives two structures. A name that is not the preferred one (`2-ethylpropane`) is read and shown with its right name.
+- Group names `isopropyl`, `isobutyl`, `sec-butyl`, `tert-butyl`, `vinyl`, `allyl`, `benzyl`, the parents `toluene`, `styrene`, `cumene`, and `o-`, `m-`, `p-` are read. They are never written.
+- Condensed formulas: every atom binds to the last atom written that still has a free bond. Bond orders that are not written are worked out. `C6H5`, `C6H4` (three readings), `C2H5`, `NO2`, `COOH` and `CO2H` are known. `C3H7` and longer are not read, because they have more than one reading.
+- Lower-case text is checked against the elements up to lawrencium. One reading is applied (`c2h6`), several are offered (`co2`). A word of four or more letters without a digit is tried as a name with one typing mistake first (`propne`).
+- A formula without carbon, or with an element outside the scope, gets its own message.
+
+**Result list (§4.4)**
+- Rows are grouped by type. Structures without a name are in a closed group at the end.
+- A formula with several structures has a box "Why are there several structures?" with the general rule, the number of structures per type, and the degree of unsaturation that all of them share.
+- An input that stands for one structure opens its result card at once, without a row to click.
+
+**Explanation panel (§4.5)**
+- Six tabs. Steps appear one at a time. Each step has a general rule, an example part, the IUPAC rule number, and a drawing in which the atoms of the step are marked. The numbering step shows the locants in the drawing.
+- "Try it first" asks one multiple-choice question per step where a question makes sense. Picking atoms in the drawing is not built.
+- When the input was a name, a box "From the name to the structure" explains the way back, for the name the app writes.
+- The print layout holds the result card, the analysis and every tab with every step.
+
+**Structure Builder (§4.2.1)**
+- The form-based builder is kept (open decision of §7.2). Bond orders and carbon atoms are buttons, not select boxes, so a choice that is not available can keep the focus and show its reason. The group is a select box: every group needs one bond, so no group ever has to be switched off.
+- 15 groups. A group cannot carry a group. Changing the kind of parent starts a new structure.
+
+**Exports (§4.9)**
+- PNG and SVG hold the skeletal drawing, the name, the molecular and condensed formula, the meaning of E and Z, and the colour legend. The typeface in the files is the system's sans-serif typeface.
+
+**Not built**
+- Playwright end-to-end tests and axe checks in CI (§9). The flows were checked by hand in Chromium at four widths.
+- The "simple / detailed" toggle of §11.
+- A reference set as one CSV file (§9): the reference compounds are in `src/chem/naming/reference.ts`, and the OPSIN cross-check names every isomer of 43 formulas.

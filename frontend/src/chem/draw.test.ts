@@ -28,7 +28,7 @@ describe("structureSvg", () => {
     const segments = renderName(named.name, "en");
     // C5H12: atoms 0 to 4 are carbon, 5 to 16 are hydrogen
     expect(structureSvg(rdkit, "CCC(C)C", segments, 200, 150)).not.toContain("atom-5");
-    const svg = structureSvg(rdkit, "CCC(C)C", segments, 200, 150, true);
+    const svg = structureSvg(rdkit, "CCC(C)C", segments, 200, 150, { displayed: true });
     expect(svg).toContain("atom-16");
     expect(markColours(svg).size).toBe(2);
   });

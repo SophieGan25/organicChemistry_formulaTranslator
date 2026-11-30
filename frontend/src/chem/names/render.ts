@@ -39,7 +39,8 @@ export function citationKey(prefix: Prefix): string {
   return `${name.replace(/[^a-z]/g, "")} ${name}`;
 }
 
-function prefixName(prefix: Prefix, lang: Lang, style: NameStyle): string {
+/** The name of a side group without its locant: "methyl", "(1-methylethyl)" */
+export function prefixName(prefix: Prefix, lang: Lang, style: NameStyle): string {
   if (prefix.simple) return SIMPLE_PREFIX[prefix.simple][lang];
   const parts = nodeParts(prefix.node!, lang, style);
   return parts.prefixes.map((p) => p.text).join("") + parts.parent;

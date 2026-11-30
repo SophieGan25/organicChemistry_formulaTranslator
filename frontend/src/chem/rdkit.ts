@@ -5,7 +5,10 @@ let instance: Promise<RDKitModule> | undefined;
 
 /** `wasmUrl`: where the browser fetches RDKit_minimal.wasm (see rdkit.browser.ts). Node needs none. */
 export function getRDKit(wasmUrl?: string): Promise<RDKitModule> {
-  instance ??= initRDKitModule(wasmUrl ? { locateFile: () => wasmUrl } : undefined);
+  instance ??= initRDKitModule(wasmUrl ? { locateFile: () => wasmUrl } : undefined).then((rdkit) => {
+    rdkit.disable_logging(); // typed text is tried as SMILES (§4.2); text that is none must not fill the console
+    return rdkit;
+  });
   return instance;
 }
 
