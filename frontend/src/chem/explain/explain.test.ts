@@ -47,6 +47,7 @@ describe("analyse", () => {
     expect(family(analyse(graphFromSmiles(rdkit, "OCCCl")!), true)).toBe("alcohol");
     expect(family(analyse(graphFromSmiles(rdkit, "CC=CC")!), true)).toBe("alkene");
     expect(family(analyse(graphFromSmiles(rdkit, "COC")!), false)).toBe("other");
+    expect(family(analyse(graphFromSmiles(rdkit, "OC1CCNCC1")!), true)).toBe("heterocycle");
   });
 });
 
@@ -64,7 +65,9 @@ describe("explain", () => {
     ]);
     expect(titles("C/C=C/CO")).toEqual(["Find the principal group", "Find the parent chain", "Number the parent chain", "Name the double and triple bonds", "Find the form at the double bond: E or Z", "Put the name together"]);
     expect(titles("Cc1ccccc1O")[0]).toBe("Find the principal group");
-    expect(titles("COC")).toEqual([]); // no name yet: the panel says so
+    expect(titles("C1=COCC1")).toEqual([]); // no name yet: the panel says so
+    expect(titles("CC1CCCO1")).toEqual(["Find the parent ring", "Number the ring", "Name the side groups", "Put the name together"]);
+    expect(titles("CC1CC2CCC1C2")[0]).toBe("Find the parent ring system");
   });
 
   it("gives every step a rule, an example for this compound, and atoms to mark", () => {

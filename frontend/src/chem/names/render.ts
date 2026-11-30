@@ -1,6 +1,6 @@
 // Renders a structured name as text, per language (§4.8). Names are rendered, never translated.
 // Each segment keeps its role and atoms, so the name can be coloured like the structure (§4.7).
-import type { NameNode, Prefix } from "../naming/namer";
+import type { NameNode, Prefix, SuffixKind } from "../naming/namer";
 import { COMPLEX_MULTIPLIERS, MULTIPLIERS, SIMPLE_PREFIX, STEMS, WORDS, type Lang } from "./tables";
 
 /** "current": but-2-ene (IUPAC since 1993). "older": 2-butene. Both are accepted as input. */
@@ -12,23 +12,42 @@ export interface Segment {
   atoms: number[];
 }
 
+/** The stem of a parent with what stands in front of it: "but", "cyclohex", "bicyclo[2.2.1]hept", "spiro[4.5]dec" */
+export function parentStem(node: NameNode, lang: Lang): string {
+  const w = WORDS[lang];
+  if (node.hetero) return node.hetero[lang];
+  if (node.aromatic) return node.poly ? w.naphthalene : w.benzene;
+  const front = node.poly ? `${w[node.poly.kind]}[${node.poly.sizes.join(".")}]` : node.kind === "ring" ? w.cyclo : "";
+  return front + STEMS[node.atoms.length];
+}
+
+/** A locant as it is written: 0 stands for the nitrogen of an amine (N-methyl) */
+export const locantText = (locant: number) => (locant === 0 ? "N" : String(locant));
+
 export function renderName(name: NameNode, lang: Lang, style: NameStyle = "current"): Segment[] {
   const parts = nodeParts(name, lang, style);
   const segments: Segment[] = parts.prefixes.map((p) => ({ text: p.text, role: "substituent", atoms: p.atoms }));
   segments.push({ text: parts.parent, role: "parent", atoms: name.atoms });
-  if (name.stereo.length) {
-    const labels = name.stereo.length === 1 ? name.stereo[0].ez : name.stereo.map((s) => `${s.locant}${s.ez}`).join(",");
-    segments.unshift({ text: `(${labels})-`, role: "parent", atoms: [] });
+  if (name.stereo.length) segments.unshift({ text: `${stereoText(name)}-`, role: "parent", atoms: [] });
+  if (name.ester) {
+    // an ester has two words in English (ethyl ethanoate) and one in German (Ethylethanoat, Methyl-2-chlorpropanoat)
+    const alkyl = prefixName({ locant: 1, atoms: [], node: name.ester.node }, lang, style);
+    const complex = name.ester.node.prefixes.length > 0 || /\d/.test(alkyl);
+    const joint = lang === "en" ? " " : /^[a-z]/.test(segments[0].text) ? "" : "-";
+    segments.unshift({ text: (lang === "de" && complex ? `(${alkyl})` : alkyl) + joint, role: "substituent", atoms: name.ester.atoms });
   }
-  // German substance names are nouns: the first letter of the name is a capital (E and Z already are)
+  // German substance names are nouns: the first letter of the name is a capital (E, Z and N already are)
   if (lang === "de") {
-    const first = segments.find((s) => /[a-z]/.test(s.text))!;
-    first.text = first.text.replace(/[a-z]/, (c) => c.toUpperCase());
+    const first = segments.find((s) => /[a-zäöü]/.test(s.text))!;
+    first.text = first.text.replace(/[a-zäöü]/, (c) => c.toUpperCase());
   }
   return segments;
 }
 
 export const nameText = (segments: Segment[]) => segments.map((s) => s.text).join("");
+
+/** (E), or (2E,4Z) when there are several double bonds with two forms */
+const stereoText = (node: NameNode) => `(${node.stereo.length === 1 && !node.group ? node.stereo[0].ez : node.stereo.map((s) => `${s.locant}${s.ez}`).join(",")})`;
 
 /**
  * Sort key for alphabetical order: the letters of the English prefix name. The full name follows,
@@ -39,14 +58,25 @@ export function citationKey(prefix: Prefix): string {
   return `${name.replace(/[^a-z]/g, "")} ${name}`;
 }
 
-/** The name of a side group without its locant: "methyl", "(1-methylethyl)" */
+/** The name of a side group without its locant: "methyl", "(1-methylethyl)" without the parentheses, "methoxy", "methylidene" */
 export function prefixName(prefix: Prefix, lang: Lang, style: NameStyle): string {
   if (prefix.simple) return SIMPLE_PREFIX[prefix.simple][lang];
-  const parts = nodeParts(prefix.node!, lang, style);
-  return parts.prefixes.map((p) => p.text).join("") + parts.parent;
+  const node = prefix.node!;
+  const w = WORDS[lang];
+  const parts = nodeParts(node, lang, style);
+  const own = parts.prefixes.map((p) => p.text).join("");
+  let name = own + parts.parent;
+  if (prefix.link === "ylidene") name = name.slice(0, -w.yl.length) + w.ylidene;
+  if (prefix.link === "oxy") {
+    // methoxy, ethoxy, propoxy, butoxy and phenoxy are shortened; longer groups keep their -yl: pentyloxy
+    const short = node.kind === "chain" && node.atoms.length <= 4 && !node.double.length && !node.triple.length;
+    name = short ? own + STEMS[node.atoms.length] + w.oxy : node.aromatic ? own + w.phenoxy : name + w.oxy;
+  }
+  // a side group with a form of its own carries its E or Z: (1E)-prop-1-enyl
+  return node.stereo.length ? `${stereoText(node)}-${name}` : name;
 }
 
-interface Suffix {
+interface Ending {
   locants: number[];
   shown: boolean;
   word: string;
@@ -57,7 +87,7 @@ function nodeParts(node: NameNode, lang: Lang, style: NameStyle): { prefixes: { 
   const show = shownLocants(node);
 
   // side groups: identical ones are collected with a multiplier
-  const groups: { name: string; complex: boolean; locants: number[]; atoms: number[] }[] = [];
+  const groups: { name: string; complex: boolean; carbon: boolean; locants: number[]; atoms: number[] }[] = [];
   for (const p of node.prefixes) {
     const name = prefixName(p, lang, style);
     const last = groups[groups.length - 1];
@@ -67,72 +97,93 @@ function nodeParts(node: NameNode, lang: Lang, style: NameStyle): { prefixes: { 
     } else {
       // a group name with its own prefixes or locants goes in parentheses and takes bis, tris …
       const complex = !!p.node && (p.node.prefixes.length > 0 || /\d/.test(name));
-      groups.push({ name, complex, locants: [p.locant], atoms: [...p.atoms] });
+      groups.push({ name, complex, carbon: !!p.node, locants: [p.locant], atoms: [...p.atoms] });
     }
   }
   const prefixes = groups.map((gr, i) => {
     const multiplier = (gr.complex ? COMPLEX_MULTIPLIERS : MULTIPLIERS)[gr.locants.length];
-    const locants = show.prefix ? `${i ? "-" : ""}${gr.locants.join(",")}-` : "";
-    return { text: locants + multiplier + (gr.complex ? `(${gr.name})` : gr.name), atoms: gr.atoms };
+    // a group on the nitrogen always says so: N-methyl
+    const locants = show.prefix || gr.locants.includes(0) ? `${i ? "-" : ""}${gr.locants.map(locantText).join(",")}-` : "";
+    // a name that has parentheses inside takes square brackets: [(1E)-prop-1-enyl]
+    // Without a locant in between, a carbon group would run into the group before it:
+    // cyclopropyl(methoxy)methanol is not (cyclopropylmethoxy)methanol
+    const runsOn = i > 0 && !locants && gr.carbon && gr.locants.length === 1;
+    const wrapped = !gr.complex && !runsOn ? gr.name : gr.name.includes("(") ? `[${gr.name}]` : `(${gr.name})`;
+    return { text: locants + multiplier + wrapped, atoms: gr.atoms };
   });
 
   // parent: stem, then the endings in order
-  const suffixes: Suffix[] = [];
+  const endings: Ending[] = [];
+  const suffix = node.suffix;
+  // on a chain, -al, -oic acid and -oate sit at the ends: they take no locant
+  const atEnd = (kind: SuffixKind) => kind === "al" || kind === "oic" || kind === "oate";
   let text: string;
   let stem = true; // the text so far is a bare stem, which takes an "a" before di-, tri- …
-  if (node.aromatic) {
+  if (node.hetero) {
+    // oxolane, pyridine: the ring has a name of its own
     stem = false;
-    if (node.group) text = w.phenyl;
-    else if (node.ol.length === 1) text = w.phenol;
+    text = node.hetero[lang];
+    if (suffix) endings.push({ locants: suffix.locants, shown: true, word: w[suffix.kind] });
+  } else if (node.aromatic) {
+    stem = false;
+    if (node.poly) {
+      text = w.naphthalene;
+      if (suffix) endings.push({ locants: suffix.locants, shown: true, word: w[suffix.kind] });
+    } else if (node.group) text = w.phenyl;
+    else if (suffix?.locants.length === 1 && suffix.kind in w.retained) text = w.retained[suffix.kind as keyof typeof w.retained];
     else {
       text = w.benzene;
-      if (node.ol.length) suffixes.push({ locants: node.ol, shown: show.ol, word: w.ol });
+      if (suffix) endings.push({ locants: suffix.locants, shown: show.suffix, word: w[suffix.kind] });
     }
   } else {
-    text = (node.kind === "ring" ? w.cyclo : "") + STEMS[node.atoms.length];
-    if (node.double.length) suffixes.push({ locants: node.double, shown: show.unsaturation, word: w.ene });
-    if (node.triple.length) suffixes.push({ locants: node.triple, shown: show.unsaturation, word: w.yne });
-    if (!suffixes.length && !node.group) suffixes.push({ locants: [], shown: false, word: w.ane });
-    if (node.ol.length) suffixes.push({ locants: node.ol, shown: show.ol, word: w.ol });
-    if (node.group) suffixes.push({ locants: [], shown: false, word: w.yl });
+    text = parentStem(node, lang);
+    if (node.double.length) endings.push({ locants: node.double, shown: show.unsaturation, word: w.ene });
+    if (node.triple.length) endings.push({ locants: node.triple, shown: show.unsaturation, word: w.yne });
+    if (!endings.length && !node.group) endings.push({ locants: [], shown: false, word: w.ane });
+    if (suffix) endings.push({ locants: suffix.locants, shown: show.suffix && !atEnd(suffix.kind), word: w[suffix.kind] });
+    if (node.group) endings.push({ locants: [], shown: false, word: w.yl });
   }
   let front = ""; // older style: the first locants move in front of the stem (2-butene)
-  for (const s of suffixes) {
+  for (const s of endings) {
     let multiplier = s.locants.length > 1 ? MULTIPLIERS[s.locants.length] : "";
     if (multiplier.endsWith("a") && /^[ao]/.test(s.word)) multiplier = multiplier.slice(0, -1); // tetrol
     const word = multiplier + s.word;
     if (stem && multiplier) text += "a"; // buta-1,3-diene
     else if (text.endsWith("e") && /^[aeiouy]/.test(word)) text = text.slice(0, -1); // propan-2-ol, but-1-en-3-yne
     if (s.shown) {
-      if (style === "older" && !front) front = `${s.locants.join(",")}-`;
+      // a name that starts with bicyclo[…] keeps its locants where they are
+      if (style === "older" && !front && !node.poly && !node.hetero) front = `${s.locants.join(",")}-`;
       else text += `-${s.locants.join(",")}-`;
     }
     text += word;
     stem = false;
   }
-  if (front && prefixes.length) front = `-${front}`;
-  return { prefixes, parent: front + text };
+  // a parent that starts with a number is set off from the side groups: 2-methyl-2-butene, 2-methyl-1,4-dioxane
+  const parent = front + text;
+  return { prefixes, parent: prefixes.length && /^\d/.test(parent) ? `-${parent}` : parent };
 }
 
 /** Locants are left out where only one position is possible (P-31.1.4.2.4). */
-function shownLocants(node: NameNode): { prefix: boolean; unsaturation: boolean; ol: boolean } {
+function shownLocants(node: NameNode): { prefix: boolean; unsaturation: boolean; suffix: boolean } {
   const n = node.atoms.length;
-  const none = { prefix: false, unsaturation: false, ol: false };
+  const none = { prefix: false, unsaturation: false, suffix: false };
   if (n === 1) return none; // chloromethane, methanol
+  if (node.poly || node.hetero) return { prefix: true, unsaturation: true, suffix: true }; // the positions of these rings differ
+  const suffix = node.suffix?.locants.length ?? 0;
+  const onCarbon = node.prefixes.filter((p) => p.locant > 0).length;
   // every position carries the same group: hexachloroethane, tetrachloroethene, hexachlorobenzene
   const kinds = new Set(node.prefixes.map((p) => p.simple));
   const saturated = !node.double.length && !node.triple.length;
-  if (!node.group && node.full && !node.ol.length && kinds.size === 1 && !kinds.has(undefined) && (saturated || n === 2))
-    return none;
+  if (!node.group && node.full && !suffix && kinds.size === 1 && !kinds.has(undefined) && !kinds.has("oxo") && (saturated || n === 2)) return none;
   if (node.kind === "chain" && n === 2) {
     // ethene and ethyne need no locant; one group on two equal carbons needs none either (chloroethane, ethanol)
-    const single = !node.group && node.prefixes.length + node.ol.length === 1;
-    return { prefix: !single, unsaturation: false, ol: !single };
+    const single = !node.group && onCarbon + suffix === 1;
+    return { prefix: !single, unsaturation: false, suffix: !single };
   }
   if (node.kind === "ring" && !node.group) {
-    // one group, one -OH or one double bond on a ring: every position is the same (chlorobenzene, cyclohexene)
-    if (node.prefixes.length + node.ol.length + node.double.length + node.triple.length === 1) return none;
-    if (node.aromatic && node.ol.length === 1) return { prefix: true, unsaturation: false, ol: false }; // 2-methylphenol
+    // one group, one principal group or one double bond on a ring: every position is the same (chlorobenzene, cyclohexene)
+    if (onCarbon + suffix + node.double.length + node.triple.length === 1) return none;
+    if (node.aromatic && suffix === 1) return { prefix: true, unsaturation: false, suffix: false }; // 2-methylphenol
   }
-  return { prefix: true, unsaturation: true, ol: true };
+  return { prefix: true, unsaturation: true, suffix: true };
 }

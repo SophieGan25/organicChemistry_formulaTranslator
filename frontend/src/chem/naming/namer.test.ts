@@ -73,6 +73,53 @@ describe("nameStructure: rules", () => {
     expect(english("OCCC1CCCCC1")).toBe("2-cyclohexylethan-1-ol");
   });
 
+  it("lets the highest kind of group give the ending, and names the others as prefixes", () => {
+    expect(english("CC(O)CC(C)=O")).toBe("4-hydroxypentan-2-one"); // ketone before alcohol
+    expect(english("CC(O)CN")).toBe("1-aminopropan-2-ol"); // alcohol before amine
+    expect(english("OC(=O)CC=O")).toBe("3-oxopropanoic acid"); // acid before aldehyde
+    expect(english("CC(=O)CC=O")).toBe("3-oxobutanal"); // aldehyde before ketone
+    expect(english("CCOC(=O)CC(C)=O")).toBe("ethyl 3-oxobutanoate"); // ester before ketone
+    expect(english("COCC(C)Cl")).toBe("2-chloro-1-methoxypropane"); // ethers and halogens are prefixes only
+  });
+
+  it("numbers a chain from the group at its end", () => {
+    expect(english("CC(C)CC(O)=O")).toBe("3-methylbutanoic acid");
+    expect(english("CC(C)CC=O")).toBe("3-methylbutanal");
+    expect(english("C=CCC(O)=O")).toBe("but-3-enoic acid");
+  });
+
+  it("takes the chain or ring that carries the principal group as the parent", () => {
+    expect(english("OC(=O)Cc1ccccc1")).toBe("2-phenylethanoic acid");
+    expect(english("O=CCC1CCCCC1")).toBe("2-cyclohexylethanal");
+    expect(english("NCc1ccccc1")).toBe("phenylmethanamine");
+    expect(english("CC(=O)C1CCCCC1")).toBe("1-cyclohexylethan-1-one");
+  });
+
+  it("names the groups on the nitrogen of an amine with N", () => {
+    expect(english("CCN(C)C(C)C")).toBe("N-ethyl-N-methylpropan-2-amine");
+    expect(english("CC(C)CNC")).toBe("N,2-dimethylpropan-1-amine");
+    expect(english("CN(C)c1ccccc1")).toBe("N,N-dimethylaniline");
+  });
+
+  it("names two rings that share atoms as bicyclo, spiro or naphthalene", () => {
+    expect(english("C1CC2CCC1CC2")).toBe("bicyclo[2.2.2]octane");
+    expect(english("CC1CC2CCC1C2")).toBe("2-methylbicyclo[2.2.1]heptane"); // not 3-, 5- or 6-methyl
+    expect(english("CC1C2CCC1CC2")).toBe("7-methylbicyclo[2.2.1]heptane"); // the one-atom bridge is numbered last
+    expect(english("CC1CC12CCCC2")).toBe("1-methylspiro[2.4]heptane"); // the smaller ring is numbered first
+    expect(english("CC1CCCC12CC2")).toBe("4-methylspiro[2.4]heptane");
+    expect(english("Cc1ccc2ccccc2c1C")).toBe("1,2-dimethylnaphthalene");
+    expect(english("Cc1cccc2c(C)cccc12")).toBe("1,5-dimethylnaphthalene");
+  });
+
+  it("gives a ring with oxygen or nitrogen its own name, and number 1 to that atom", () => {
+    expect(english("CC1CCCO1")).toBe("2-methyloxolane");
+    expect(english("CC1CCOC1")).toBe("3-methyloxolane");
+    expect(english("CC1COCCN1")).toBe("3-methylmorpholine"); // oxygen is 1, nitrogen is 4
+    expect(english("Cc1cnccn1")).toBe("2-methylpyrazine");
+    expect(english("Cc1c[nH]cn1")).toBe("4-methyl-1H-imidazole"); // the nitrogen with the hydrogen is 1
+    expect(english("CC1CCCCC1C1CO1")).toBe("2-(2-methylcyclohexyl)oxirane"); // the ring with oxygen is the parent
+  });
+
   it("names E and Z from the geometry, and leaves them out when it is not given", () => {
     expect(english("C/C=C/CC")).toBe("(E)-pent-2-ene");
     expect(english("C/C=C\\CC")).toBe("(Z)-pent-2-ene");
@@ -85,17 +132,25 @@ describe("nameStructure: rules", () => {
       const r = name(smiles);
       return r.ok ? "named" : r.reason;
     };
-    expect(why("CCOC")).toBe("functional-group"); // ether
-    expect(why("CC=O")).toBe("functional-group"); // aldehyde
-    expect(why("CN")).toBe("functional-group"); // amine
-    expect(why("c1ccc2ccccc2c1")).toBe("polycyclic"); // naphthalene
-    expect(why("C1CC12CC2")).toBe("polycyclic"); // spiro
+    expect(why("CC(N)=O")).toBe("functional-group"); // amide
+    expect(why("CC#N")).toBe("functional-group"); // nitrile
+    expect(why("COC(=O)CC(=O)OC")).toBe("functional-group"); // two ester groups
+    expect(why("CC(=O)OC(C)=O")).toBe("functional-group"); // anhydride
+    expect(why("OC(=O)CC(CC(O)=O)C(O)=O")).toBe("functional-group"); // a third acid group, off the chain
+    expect(why("CNCCO")).toBe("functional-group"); // (methylamino) as a prefix
+    expect(why("c1ccc2CCCCc2c1")).toBe("polycyclic"); // a benzene ring fused to another ring
+    expect(why("C1C2CC3CC1CC(C2)C3")).toBe("polycyclic"); // adamantane: more than two rings
+    expect(why("C1CCC2=C(C1)CCCC2")).toBe("polycyclic"); // the double bond joins the two bridgeheads
+    expect(why("CC(C)C1CC2CCC1C2")).toBe("named");
+    expect(why("OCCC1CC2CCC1C2")).toBe("polycyclic"); // a two-ring system as a side group
     expect(why("c1ccccc1-c1ccccc1")).toBe("ring-assembly"); // biphenyl
-    expect(why("C=C1CCCCC1")).toBe("double-bond-to-substituent");
-    expect(why("C".repeat(21))).toBe("too-long");
+    expect(why("C1=COCC1")).toBe("heterocycle"); // a ring with oxygen and one double bond has no name in the table
+    expect(why("C1CCC2OCCC2C1")).toBe("heterocycle"); // two rings, one with oxygen
+    expect(why("OCCC1CCCO1")).toBe("heterocycle"); // a ring with oxygen as a side group
+    expect(why("C".repeat(100))).toBe("too-long");
     expect(why("CC.CC")).toBe("several-molecules");
     expect(why("O")).toBe("no-carbon");
-    expect(why("C/C=C/c1ccccc1")).toBe("stereo-in-substituent");
+    expect(why("C/C=C1/CCCC(C)C1")).toBe("stereo-in-substituent"); // E or Z at a double bond to the ring
   });
 });
 
@@ -109,6 +164,7 @@ describe("nameStructure: recorded steps and name parts", () => {
     expect(ids("CCC(CC)C(C)C")).toEqual(["parent", "numbering", "substituents", "alphabetical", "assemble"]);
     expect(ids("CC(C)(C)C")).toEqual(["parent", "numbering", "substituents", "multipliers", "assemble"]);
     expect(ids("C/C=C/C(C)O")).toEqual(["principal-group", "parent", "numbering", "multiple-bonds", "stereo", "assemble"]);
+    expect(ids("CCOC(C)=O")).toEqual(["principal-group", "parent", "numbering", "ester", "assemble"]);
   });
 
   it("links every name part to its atoms, for colouring", () => {

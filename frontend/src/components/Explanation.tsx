@@ -64,7 +64,8 @@ export function Explanation({ rdkit, smiles, subject, lang, style, tryFirst, onT
       structureSvg(rdkit, smiles, marks, 380, 260, {
         displayed: tab === "molecular" || tab === "displayed",
         focus: step?.atoms ?? [],
-        locants: step?.locants && subject.name ? subject.name.atoms : undefined,
+        // naphthalene: the shared atoms 4a and 8a come last and get no number
+        locants: step?.locants && subject.name ? (subject.name.poly?.kind === "naphthalene" ? subject.name.atoms.slice(0, 8) : subject.name.atoms) : undefined,
       }),
     [rdkit, smiles, marks, tab, step, subject.name],
   );

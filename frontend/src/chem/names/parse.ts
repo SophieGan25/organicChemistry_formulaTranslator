@@ -4,11 +4,11 @@
 import type { MainModule as RDKitModule } from "@rdkit/rdkit";
 import { graphFromSmiles, toSmiles, writingOrder, type Bond, type Graph } from "../graph";
 import { withEZForms } from "../isomers/ez";
-import { nameStructure } from "../naming/namer";
+import { nameStructure, type NameNode, type Poly, type SuffixKind } from "../naming/namer";
 import { canonicalSmiles } from "../rdkit";
-import { COMPLEX_MULTIPLIERS, HALOGENS, MULTIPLIERS, SIMPLE_PREFIX, STEMS, type SimplePrefix } from "./tables";
+import { COMPLEX_MULTIPLIERS, HALOGENS, HETERO_RINGS, MULTIPLIERS, SIMPLE_PREFIX, STEMS, WORDS, type HeteroRing, type SimplePrefix } from "./tables";
 
-/** `locants` are missing where the name gives none: "dichloroethane" */
+/** `locants` are missing where the name gives none: "dichloroethane". Locant 0 is the nitrogen of the amine (N-methyl). */
 export interface PFeature {
   locants?: number[];
   count: number;
@@ -16,20 +16,31 @@ export interface PFeature {
 export interface PGroup extends PFeature {
   simple?: SimplePrefix;
   node?: PNode;
+  /** bound through an oxygen atom (methoxy), or by a double bond (methylidene) */
+  link?: "oxy" | "ylidene";
 }
 export interface PNode {
   kind: "chain" | "ring" | "benzene";
   /** number of carbons */
   n: number;
+  /** two rings that share atoms: bicyclo[2.2.1]…, spiro[4.5]…, naphthalene */
+  poly?: Poly;
+  /** a ring with oxygen or nitrogen that has a name of its own: oxolane, pyridine */
+  hetero?: HeteroRing;
   /** a side group binds to its parent through the atom with this locant */
   attach: number;
   double?: PFeature;
   triple?: PFeature;
-  ol?: PFeature;
+  suffix?: PFeature & { kind: SuffixKind };
   groups: PGroup[];
+  /** the group on the oxygen of an ester: the first word of "ethyl ethanoate" */
+  ester?: PNode;
+  /** E and Z written inside a side group: [(1E)-prop-1-enyl] */
+  stereo?: string;
 }
 export interface ParsedName {
   node: PNode;
+  /** E and Z in front of the name, and those inside side groups (without a locant) */
   stereo: { locant?: number; ez: "E" | "Z" }[];
   /** o-, m- or p-: the position of the second group on a benzene ring */
   position?: 2 | 3 | 4;
@@ -58,35 +69,28 @@ const RETAINED_PARENTS: [string, PGroup][] = [
   ["cumol", alkyl(2, { groups: [alkyl(1)] })],
 ];
 const SIMPLE = Object.entries(SIMPLE_PREFIX).flatMap(([key, words]) => [...new Set(Object.values(words))].map((word) => [word, key as SimplePrefix] as const));
+/** both languages, written without a space: "oicacid", "säure" */
+const both = (pick: (w: (typeof WORDS)["en"]) => string) => [...new Set([pick(WORDS.en), pick(WORDS.de)].map((word) => word.replace(" ", "")))];
+const SUFFIXES = (["ol", "amine", "one", "al", "oic", "oate", "carbaldehyde", "carboxylic", "carboxylate"] as const).map((kind) => [kind, both((w) => w[kind])] as const);
+const RETAINED_SUFFIXES = (["ol", "amine", "carbaldehyde", "carboxylic", "carboxylate"] as const).map((kind) => [kind, both((w) => w.retained[kind])] as const);
+/** oxolane, oxolan (before -2-one), Oxolan; pyrrole for 1H-pyrrole */
+const HETERO_WORDS = HETERO_RINGS.map((ring) => [ring, [...new Set([ring.en, ring.en.replace(/e$/, ""), ring.de].flatMap((word) => [word.toLowerCase(), word.toLowerCase().replace(/^1h-/, "")]))]] as const);
+/** endings that sit at the end of a chain and take no locant */
+const atEnd = (kind: SuffixKind) => kind === "al" || kind === "oic" || kind === "oate";
+const isEster = (kind?: SuffixKind) => kind === "oate" || kind === "carboxylate";
 
 type R<T> = [T, number][];
+const STEREO = /^\((\d*[ez](?:,\d*[ez])*)\)-?/;
 
-/** Every way the grammar reads the text, the plainest reading first. An empty list: this is no name the app knows. */
-export function parseName(input: string): ParsedName[] {
-  let s = input.trim().toLowerCase().replace(/\s+/g, "").replace(/[[{]/g, "(").replace(/[\]}]/g, ")").replace(/[‐‑–—]/g, "-");
-  const stereo: ParsedName["stereo"] = [];
-  const labels = /^\((\d*[ez](?:,\d*[ez])*)\)-?/.exec(s);
-  if (labels) {
-    for (const part of labels[1].split(","))
-      stereo.push({ locant: part.length > 1 ? Number(part.slice(0, -1)) : undefined, ez: part.at(-1)!.toUpperCase() as "E" | "Z" });
-    s = s.slice(labels[0].length);
-  }
-  let position: ParsedName["position"];
-  const prefix = /^(ortho|meta|para|o|m|p)-/.exec(s);
-  if (prefix) {
-    position = ({ o: 2, m: 3, p: 4 } as const)[prefix[1][0] as "o" | "m" | "p"];
-    s = s.slice(prefix[0].length);
-  }
-  s = s.replace(/^n-/, ""); // n-butane: the unbranched chain, which is what the plain name means
-  for (const [from, to] of RETAINED_GROUPS) s = s.replace(from, to);
-  if (!s || /[^a-z0-9,()-]/.test(s)) return [];
-
+/** The grammar over one text. `names`: the text as a whole name. `groups`: the text as one carbon side group. */
+function grammar(s: string) {
   const lits = (i: number, words: readonly string[]) => words.filter((w) => s.startsWith(w, i)).map((w) => i + w.length);
   const hyphen = (i: number) => (s[i] === "-" ? i + 1 : i);
-  /** Locants at position i, with and without: [[2, 3], next] and [undefined, i] */
+  /** Locants at position i, with and without: [[2, 3], next] and [undefined, i]. "n" is the nitrogen: N-methyl */
   const locants = (i: number): [number[] | undefined, number][] => {
-    const m = /^(\d+(?:,\d+)*)-?/.exec(s.slice(i, i + 80));
-    return m ? [[m[1].split(",").map(Number), i + m[0].length], [undefined, i]] : [[undefined, i]];
+    const m = /^((?:\d+|n)(?:,(?:\d+|n))*)(-?)/.exec(s.slice(i, i + 80));
+    if (!m || (!m[2] && m[1].includes("n"))) return [[undefined, i]];
+    return [[m[1].split(",").map((x) => (x === "n" ? 0 : Number(x))), i + m[0].length], [undefined, i]];
   };
   /** `elided`: tetrol, not tetraol */
   const multiplier = (i: number, complex: boolean, elided = false): R<number> => {
@@ -109,11 +113,17 @@ export function parseName(input: string): ParsedName[] {
   /** cyclo? + stem + the endings for single, double and triple bonds. `ended`: such an ending was read. */
   const core = (i: number): R<{ node: PNode; ended: boolean }> => {
     const out: R<{ node: PNode; ended: boolean }> = [];
-    for (const ring of s.startsWith("cyclo", i) ? [false, true] : [false]) {
-      const j = ring ? i + 5 : i;
+    // bicyclo[2.2.1] and spiro[4.5]: square brackets are read as round ones
+    const two = /^(bicyclo|spiro)\(([\d.]+)\)/.exec(s.slice(i, i + 30));
+    const sizes = two ? two[2].split(".").map(Number) : [];
+    const poly: Poly | undefined = two && sizes.length === (two[1] === "spiro" ? 2 : 3) ? { kind: two[1] as "bicyclo" | "spiro", sizes } : undefined;
+    const total = sizes.reduce((sum, x) => sum + x, poly?.kind === "spiro" ? 1 : 2);
+    for (const front of [...(s.startsWith("cyclo", i) ? ["chain", "cyclo"] : ["chain"]), ...(poly ? ["poly"] : [])]) {
+      const ring = front !== "chain";
+      const j = front === "cyclo" ? i + 5 : front === "poly" ? i + two![0].length : i;
       STEMS.forEach((stem, n) => {
-        if (!stem || !s.startsWith(stem, j) || (ring && n < 3)) return;
-        const base: PNode = { kind: ring ? "ring" : "chain", n, attach: 1, groups: [] };
+        if (!stem || !s.startsWith(stem, j) || (ring && n < 3) || (front === "poly" && n !== total)) return;
+        const base: PNode = { kind: ring ? "ring" : "chain", n, attach: 1, groups: [], ...(front === "poly" ? { poly } : {}) };
         const k = j + stem.length;
         out.push([{ node: base, ended: false }, k]);
         // buta-1,3-diene: an "a" after the stem
@@ -132,7 +142,7 @@ export function parseName(input: string): ParsedName[] {
   /** Older style: the locants in front of the stem belong to the first ending without locants (2-butene, 2-propenyl). */
   const withFront = (node: PNode, front: number[] | undefined): PNode | null => {
     if (!front) return node;
-    const key = (["double", "triple", "ol"] as const).find((f) => node[f] && !node[f].locants);
+    const key = (["double", "triple", "suffix"] as const).find((f) => node[f] && !node[f].locants && !(f === "suffix" && atEnd(node.suffix!.kind)));
     return key && node[key]!.count === front.length ? { ...node, [key]: { ...node[key], locants: front } } : null;
   };
   const benzene = (extra: Partial<PNode> = {}): PNode => ({ kind: "benzene", n: 6, attach: 1, groups: [], ...extra });
@@ -142,12 +152,16 @@ export function parseName(input: string): ParsedName[] {
     for (const [front, j] of locants(hyphen(i))) {
       const cores: R<PNode> = core(j).filter(([c]) => c.ended).map(([c, k]) => [c.node, k]);
       for (const k of lits(j, ["benzene", "benzen", "benzol"])) cores.push([benzene(), k]);
+      for (const k of lits(j, ["naphthalene", "naphthalen", "naphthalin"])) cores.push([{ kind: "ring", n: 10, attach: 1, groups: [], poly: { kind: "naphthalene", sizes: [] } }, k]);
       const all: R<PNode> = [];
+      // a ring name that starts with its own locants stands where it is: 2-methyl-1,4-dioxane
+      if (!front) for (const [ring, words] of HETERO_WORDS) for (const k of lits(j, words)) cores.push([{ kind: "ring", n: ring.atoms.length, attach: 1, groups: [], hetero: ring }, k]);
       for (const [node, k] of cores) {
         all.push([node, k]);
-        for (const [ol, e] of feature(k, ["ol"], true)) all.push([{ ...node, ol }, e]);
+        for (const [kind, words] of SUFFIXES) for (const [f, e] of feature(k, words, true)) all.push([{ ...node, suffix: { ...f, kind } }, e]);
       }
-      for (const k of lits(j, ["phenol"])) all.push([benzene({ ol: { locants: [1], count: 1 } }), k]);
+      // phenol, aniline, benzaldehyde, benzoic acid: the group sits on carbon 1
+      for (const [kind, words] of RETAINED_SUFFIXES) for (const k of lits(j, words)) all.push([benzene({ suffix: { kind, locants: [1], count: 1 } }), k]);
       for (const [word, group] of RETAINED_PARENTS) for (const k of lits(j, [word])) all.push([benzene({ groups: [group] }), k]);
       for (const [node, k] of all) {
         const whole = withFront(node, front);
@@ -156,25 +170,38 @@ export function parseName(input: string): ParsedName[] {
     }
     return out;
   };
-  const carbonGroup = (i: number): R<PNode> => {
-    const out: R<PNode> = lits(i, ["phenyl"]).map((k) => [benzene(), k]);
+  /** methyl, cyclohexyl, phenyl, prop-2-enyl; methoxy, pentyloxy, phenoxy; methylidene */
+  const carbonGroup = (i: number): R<Pick<PGroup, "node" | "link">> => {
+    const out: R<Pick<PGroup, "node" | "link">> = [];
+    const done = (node: PNode, e: number) => {
+      out.push([{ node }, e]);
+      for (const f of lits(e, ["oxy"])) out.push([{ node, link: "oxy" }, f]);
+      for (const f of lits(e, ["idene", "iden"])) out.push([{ node, link: "ylidene" }, f]);
+    };
+    for (const k of lits(i, ["phenyl"])) done(benzene(), k);
+    for (const k of lits(i, ["phenoxy"])) out.push([{ node: benzene(), link: "oxy" }, k]);
     for (const [front, j] of locants(i))
-      for (const [{ node: bare }, k] of core(j)) {
+      for (const [{ node: bare, ended }, k] of core(j)) {
         const node = withFront(bare, front);
         if (!node) continue;
-        for (const e of lits(k, ["yl"])) out.push([node, e]);
+        for (const e of lits(k, ["yl"])) done(node, e);
+        if (!ended) for (const e of lits(k, ["oxy"])) out.push([{ node, link: "oxy" }, e]); // methoxy
         // propan-2-yl: the group binds through carbon 2
-        for (const [at, a] of locants(hyphen(k))) if (at?.length === 1) for (const e of lits(a, ["yl"])) out.push([{ ...node, attach: at[0] }, e]);
+        for (const [at, a] of locants(hyphen(k))) if (at?.length === 1) for (const e of lits(a, ["yl"])) done({ ...node, attach: at[0] }, e);
       }
     return out;
   };
-  const group = (i: number): R<Pick<PGroup, "simple" | "node">> => {
-    const out: R<Pick<PGroup, "simple" | "node">> = [];
+  const group = (i: number): R<Pick<PGroup, "simple" | "node" | "link">> => {
+    const out: R<Pick<PGroup, "simple" | "node" | "link">> = [];
     for (const [word, simple] of SIMPLE) for (const k of lits(i, [word])) out.push([{ simple }, k]);
-    for (const [node, k] of carbonGroup(i)) out.push([{ node }, k]);
-    if (s[i] === "(")
-      for (const [groups, k] of substituents(i + 1))
-        for (const [node, e] of carbonGroup(k)) if (s[e] === ")") out.push([{ node: { ...node, groups } }, e + 1]);
+    out.push(...carbonGroup(i));
+    if (s[i] === "(") {
+      // [(1E)-prop-1-enyl]: the form of a double bond inside the group
+      const labels = STEREO.exec(s.slice(i + 1));
+      const start = i + 1 + (labels?.[0].length ?? 0);
+      for (const [groups, k] of substituents(start))
+        for (const [g, e] of carbonGroup(k)) if (s[e] === ")") out.push([{ ...g, node: { ...g.node!, groups, stereo: labels?.[1] } }, e + 1]);
+    }
     return out;
   };
   const memo = new Map<number, R<PGroup[]>>();
@@ -190,16 +217,82 @@ export function parseName(input: string): ParsedName[] {
     return out;
   };
 
+  return {
+    names(): PNode[] {
+      const out: PNode[] = [];
+      for (const [groups, k] of substituents(0)) for (const [node, e] of parent(k)) if (e === s.length) out.push({ ...node, groups: [...node.groups, ...groups] });
+      return out;
+    },
+    /** one side group, with or without parentheses around it: "1-methylethyl" */
+    groups(): PNode[] {
+      const out: PNode[] = [];
+      for (const [g, e] of group(0)) if (e === s.length && g.node && !g.link) out.push(g.node);
+      for (const [groups, k] of substituents(0)) for (const [g, e] of carbonGroup(k)) if (e === s.length && !g.link) out.push({ ...g.node!, groups });
+      return out;
+    },
+  };
+}
+
+/** Every way the grammar reads the text, the plainest reading first. An empty list: this is no name the app knows. */
+export function parseName(input: string): ParsedName[] {
+  let text = input.trim().toLowerCase().replace(/[[{]/g, "(").replace(/[\]}]/g, ")").replace(/[‐‑–—]/g, "-").replace(/\s+acid$/, "acid");
+  const stereo: ParsedName["stereo"] = [];
+  const letters = (labels: string) => {
+    for (const part of labels.split(",")) stereo.push({ locant: part.length > 1 ? Number(part.slice(0, -1)) : undefined, ez: part.at(-1)!.toUpperCase() as "E" | "Z" });
+  };
+  const front = STEREO.exec(text);
+  if (front) {
+    letters(front[1]);
+    text = text.slice(front[0].length);
+  }
+  // Ethyl-(E)-but-2-enoat: in a German ester name the letter stands after the first part
+  text = text.replace(/(?<=[a-z])-?\((\d*[ez](?:,\d*[ez])*)\)-/, (_, labels: string) => {
+    letters(labels);
+    return "-";
+  });
+  let position: ParsedName["position"];
+  const prefix = /^(ortho|meta|para|o|m|p)-/.exec(text);
+  if (prefix) {
+    position = ({ o: 2, m: 3, p: 4 } as const)[prefix[1][0] as "o" | "m" | "p"];
+    text = text.slice(prefix[0].length);
+  }
+  text = text.replace(/^n-(?!.*(?:amin|anilin))/, ""); // n-butane: the unbranched chain, which is what the plain name means. N-methyl… of an amine stays.
+  for (const [from, to] of RETAINED_GROUPS) text = text.replace(from, to);
+  if (!text || /[^a-zäöü0-9,.()\s-]/.test(text)) return [];
+
   const found = new Map<string, PNode>();
-  for (const [groups, k] of substituents(0))
-    for (const [node, e] of parent(k))
-      if (e === s.length) {
-        const whole = { ...node, groups: [...node.groups, ...groups] };
-        found.set(JSON.stringify(whole), whole);
-      }
+  const add = (node: PNode) => {
+    const esterEnding = isEster(node.suffix?.kind);
+    if (esterEnding && !node.ester) {
+      // Ethylethanoat, Methyl-2-chlorpropanoat: in one word, the first group is the one on the oxygen
+      const first = node.groups[0];
+      if (!first?.node || first.link || first.locants || first.count !== 1) return;
+      node = { ...node, groups: node.groups.slice(1), ester: first.node };
+    }
+    if (node.ester && !esterEnding) return;
+    found.set(JSON.stringify(node), node);
+  };
+  // "ethyl ethanoate": the word in front of the space is the group on the oxygen of an ester
+  const space = text.search(/\s/);
+  if (space > 0) {
+    const second = text.slice(space).replace(/\s+/g, "");
+    // the form of a double bond in the acid part: ethyl (E)-but-2-enoate
+    const inner = STEREO.exec(second);
+    for (const ester of grammar(text.slice(0, space)).groups())
+      for (const node of grammar(inner ? second.slice(inner[0].length) : second).names())
+        if (isEster(node.suffix?.kind)) {
+          if (inner && !stereo.length) letters(inner[1]);
+          add({ ...node, ester });
+        }
+  }
+  for (const node of grammar(text.replace(/\s+/g, "")).names()) add(node);
+
   // "tetradecylbenzene" is one C14 group rather than four decyl groups: the reading with the fewest groups comes first
   const size = (node: PNode) => node.groups.reduce((sum, g) => sum + g.count, 0);
-  return [...found.values()].sort((a, b) => size(a) - size(b)).map((node) => ({ node, stereo, position }));
+  const inGroups = (node: PNode): string[] => [node.stereo ?? "", ...node.groups.flatMap((g) => (g.node ? inGroups(g.node) : []))].filter(Boolean);
+  return [...found.values()]
+    .sort((a, b) => size(a) - size(b))
+    .map((node) => ({ node, stereo: [...stereo, ...inGroups(node).flatMap((labels) => labels.split(",").map((part) => ({ ez: part.at(-1)!.toUpperCase() as "E" | "Z" })))], position }));
 }
 
 // ---- from the parsed name to structures -----------------------------------------------------------
@@ -225,6 +318,11 @@ class Mol {
     this.bonds.push({ a, b, order });
     return true;
   }
+  /** a new atom bound to `a`; -1 when `a` has no bond left for it */
+  on(a: number, el: string, order: 1 | 2 | 3 = 1) {
+    const atom = this.add(el);
+    return this.bond(a, atom, order) ? atom : -1;
+  }
   raise(bond: number, order: 2 | 3) {
     const b = this.bonds[bond];
     if (b.order !== 1 || this.free(b.a) < order - 1 || this.free(b.b) < order - 1) return false;
@@ -247,7 +345,7 @@ class Mol {
 function* picks(f: PFeature | undefined, max: number, repeat: boolean): Generator<number[]> {
   if (!f) yield [];
   else if (f.locants) {
-    if (f.locants.every((l) => l >= 1 && l <= max)) yield f.locants;
+    if (f.locants.every((l) => l >= 0 && l <= max)) yield f.locants;
   } else {
     const walk = function* (from: number, left: number): Generator<number[]> {
       if (!left) yield [];
@@ -257,46 +355,113 @@ function* picks(f: PFeature | undefined, max: number, repeat: boolean): Generato
   }
 }
 
+/** The atoms of the parent that later parts bind to: its carbons, the nitrogen of its amine, the oxygen of its ester. */
+interface Sites {
+  atoms: number[];
+  nitrogen: number[];
+  oxygen: number[];
+}
+
+/** Adds the principal group at carbon `at`. false: the carbon has no bond left for it. */
+function addSuffix(m: Mol, kind: SuffixKind, at: number, sites: Sites): boolean {
+  // -carbaldehyde, -carboxylic acid: the group has a carbon of its own
+  const c = kind === "carbaldehyde" || kind === "carboxylic" || kind === "carboxylate" ? m.on(at, "C") : at;
+  if (c < 0) return false;
+  switch (kind) {
+    case "ol":
+      return m.on(at, "O") >= 0;
+    case "amine":
+      return sites.nitrogen.push(m.on(at, "N")) > 0 && sites.nitrogen.at(-1)! >= 0;
+    case "one":
+      return m.on(at, "O", 2) >= 0;
+    case "al":
+    case "carbaldehyde":
+      return m.on(c, "O", 2) >= 0 && m.free(c) > 0; // an aldehyde carbon keeps one hydrogen
+    case "oic":
+    case "carboxylic":
+      return m.on(c, "O", 2) >= 0 && m.on(c, "O") >= 0;
+    case "oate":
+    case "carboxylate":
+      return m.on(c, "O", 2) >= 0 && sites.oxygen.push(m.on(c, "O")) > 0 && sites.oxygen.at(-1)! >= 0;
+  }
+}
+
+/** The bonds of a parent, as [locant, locant, order], by the numbering rules of its kind. */
+function skeleton(node: PNode): [number, number, 1 | 2][] {
+  const n = node.n;
+  const run = (from: number, to: number): [number, number, 1 | 2][] => Array.from({ length: Math.max(0, to - from) }, (_, k) => [from + k, from + k + 1, 1]);
+  const p = node.poly;
+  // naphthalene: 9 is carbon 4a and 10 is carbon 8a
+  if (p?.kind === "naphthalene") return [[1, 2, 2], [2, 3, 1], [3, 4, 2], [4, 9, 1], [9, 5, 1], [5, 6, 2], [6, 7, 1], [7, 8, 2], [8, 10, 1], [10, 1, 1], [9, 10, 2]];
+  // spiro[a.b]: the smaller ring is 1…a, the shared atom is a + 1
+  if (p?.kind === "spiro") return [...run(1, n), [1, p.sizes[0] + 1, 1], [n, p.sizes[0] + 1, 1]];
+  if (p?.kind === "bicyclo") {
+    // bicyclo[x.y.z]: bridgeheads 1 and x + 2; the main ring is closed after x + y + 2; then the bridge of z atoms
+    const [x, y, z] = p.sizes;
+    const main = x + y + 2;
+    return [...run(1, main), [main, 1, 1], ...(z ? ([[1, main + 1, 1], ...run(main + 1, n), [n, x + 2, 1]] as [number, number, 1][]) : ([[1, x + 2, 1]] as [number, number, 1][]))];
+  }
+  if (node.kind === "chain") return run(1, n);
+  return [...run(1, n), [n, 1, 1] as [number, number, 1]].map(([i, j], k) => [i, j, node.hetero ? node.hetero.orders[k] : node.kind === "benzene" && k % 2 === 0 ? 2 : 1]);
+}
+
 /** Builds `node` into a copy of `mol`, bound to atom `to` (-1: nothing). Yields every structure the name allows. */
-function* build(mol: Mol, node: PNode, to: number): Generator<{ mol: Mol; atoms: number[] }> {
+function* build(mol: Mol, node: PNode, to: number, order: 1 | 2 = 1): Generator<{ mol: Mol; atoms: number[] }> {
   const m0 = mol.clone();
-  const atoms = Array.from({ length: node.n }, () => m0.add("C"));
-  const bonds = node.kind === "chain" ? node.n - 1 : node.n;
-  const first = m0.bonds.length;
-  for (let i = 0; i < bonds; i++) m0.bonds.push({ a: atoms[i], b: atoms[(i + 1) % node.n], order: node.kind === "benzene" && i % 2 === 0 ? 2 : 1 });
-  if (to >= 0 && (node.attach > node.n || !m0.bond(atoms[node.attach - 1], to))) return;
-  if (node.kind === "benzene" && (node.double || node.triple)) return;
-  for (const doubles of picks(node.double, bonds, false))
-    for (const triples of picks(node.triple, bonds, false)) {
+  const atoms = Array.from({ length: node.n }, (_, i) => m0.add(node.hetero?.atoms[i] ?? "C"));
+  /** locant → the bond from that carbon to the next one (in a single ring, the last carbon binds to carbon 1) */
+  const bondAt = new Map<number, number>();
+  for (const [i, j, bondOrder] of skeleton(node)) {
+    if (j === i + 1 || (j === 1 && !node.poly)) bondAt.set(i, m0.bonds.length);
+    m0.bonds.push({ a: atoms[i - 1], b: atoms[j - 1], order: bondOrder });
+  }
+  const raise = (m: Mol, l: number, bondOrder: 2 | 3) => bondAt.has(l) && m.raise(bondAt.get(l)!, bondOrder);
+  if (to >= 0 && (node.attach > node.n || !m0.bond(atoms[node.attach - 1], to, order))) return;
+  if ((node.kind === "benzene" || node.poly?.kind === "naphthalene" || node.hetero) && (node.double || node.triple)) return;
+  const kind = node.suffix?.kind;
+  // -al, -oic acid and -oate sit at the ends of the chain
+  const ends = kind && atEnd(kind) && !node.suffix!.locants ? { ...node.suffix!, locants: [1, node.n].slice(0, node.suffix!.count) } : node.suffix;
+  if (kind && atEnd(kind) && (node.kind !== "chain" || node.suffix!.count > 2)) return;
+  for (const doubles of picks(node.double, node.n, false))
+    for (const triples of picks(node.triple, node.n, false)) {
       const m1 = m0.clone();
-      if (!doubles.every((l) => m1.raise(first + l - 1, 2)) || !triples.every((l) => m1.raise(first + l - 1, 3))) continue;
-      for (const ols of picks(node.ol, node.n, true)) {
+      if (!doubles.every((l) => raise(m1, l, 2)) || !triples.every((l) => raise(m1, l, 3))) continue;
+      for (const places of picks(ends, node.n, true)) {
         const m2 = m1.clone();
-        if (ols.every((l) => m2.bond(atoms[l - 1], m2.add("O")))) yield* attach(m2, node.groups, 0, atoms);
+        const sites: Sites = { atoms, nitrogen: [], oxygen: [] };
+        if (!places.every((l) => l > 0 && addSuffix(m2, kind!, atoms[l - 1], sites))) continue;
+        // an ester has one group on its one oxygen; without that group the name is an ion, which is out of scope
+        if (sites.oxygen.length !== (node.ester ? 1 : 0)) continue;
+        for (const built of node.ester ? build(m2, node.ester, sites.oxygen[0]) : [{ mol: m2 }]) yield* attach(built.mol, node.groups, 0, sites);
       }
     }
 }
 
-function* attach(mol: Mol, groups: PGroup[], i: number, atoms: number[]): Generator<{ mol: Mol; atoms: number[] }> {
-  if (i === groups.length) yield { mol, atoms };
-  else for (const locs of picks(groups[i], atoms.length, true)) for (const m of copies(mol, groups[i], locs, 0, atoms)) yield* attach(m, groups, i + 1, atoms);
+function* attach(mol: Mol, groups: PGroup[], i: number, sites: Sites): Generator<{ mol: Mol; atoms: number[] }> {
+  if (i === groups.length) yield { mol, atoms: sites.atoms };
+  else for (const locs of picks(groups[i], sites.atoms.length, true)) for (const m of copies(mol, groups[i], locs, 0, sites)) yield* attach(m, groups, i + 1, sites);
 }
 
-/** Binds one copy of the group to each of the carbons `locs`. */
-function* copies(mol: Mol, g: PGroup, locs: number[], k: number, atoms: number[]): Generator<Mol> {
+/** Binds one copy of the group to each of the carbons `locs`. Locant 0 is the nitrogen of the amine. */
+function* copies(mol: Mol, g: PGroup, locs: number[], k: number, sites: Sites): Generator<Mol> {
   if (k === locs.length) return void (yield mol);
-  const at = atoms[locs[k] - 1];
+  // N-methyl needs one nitrogen to point at
+  if (locs[k] === 0 && sites.nitrogen.length !== 1) return;
+  const m = mol.clone();
+  let at = locs[k] === 0 ? sites.nitrogen[0] : sites.atoms[locs[k] - 1];
+  if (g.link === "oxy") at = m.on(at, "O");
+  if (at < 0) return;
   if (g.node) {
-    for (const built of build(mol, g.node, at)) yield* copies(built.mol, g, locs, k + 1, atoms);
+    for (const built of build(m, g.node, at, g.link === "ylidene" ? 2 : 1)) yield* copies(built.mol, g, locs, k + 1, sites);
     return;
   }
-  const m = mol.clone();
   let fits: boolean;
   if (g.simple === "nitro") {
     const n = m.add("N", 1);
     fits = m.bond(n, at) && m.bond(n, m.add("O"), 2) && m.bond(n, m.add("O", -1));
-  } else fits = m.bond(at, m.add(g.simple === "hydroxy" ? "O" : ELEMENT_OF[g.simple!]));
-  if (fits) yield* copies(m, g, locs, k + 1, atoms);
+  } else if (g.simple === "oxo") fits = m.on(at, "O", 2) >= 0;
+  else fits = m.on(at, g.simple === "hydroxy" ? "O" : g.simple === "amino" ? "N" : ELEMENT_OF[g.simple!]) >= 0;
+  if (fits) yield* copies(m, g, locs, k + 1, sites);
 }
 
 export interface NameReading {
@@ -354,11 +519,14 @@ function sameParent(rdkit: RDKitModule, c: { g: Graph; written: string; atoms: n
   return key(named.name.atoms) === key(c.atoms.map((a) => order.indexOf(a)));
 }
 
+/** every E and Z of a name: those of the parent, and those inside its side groups */
+const allStereo = (node: NameNode): { locant?: number; ez: string }[] => [...node.stereo, ...node.prefixes.flatMap((p) => (p.node ? allStereo(p.node).map((s) => ({ ez: s.ez })) : []))];
+
 function hasStereo(rdkit: RDKitModule, smiles: string, wanted: ParsedName["stereo"], withLocants: boolean): boolean {
   const g = graphFromSmiles(rdkit, smiles);
   const named = g && nameStructure(g);
   if (!named?.ok) return false;
-  const got = named.name.stereo;
+  const got = allStereo(named.name);
   const letters = (xs: { ez: string }[]) => xs.map((x) => x.ez).sort().join();
   if (!withLocants || wanted.some((w) => w.locant === undefined)) return letters(got) === letters(wanted);
   return got.length === wanted.length && wanted.every((w) => got.some((s) => s.locant === w.locant && s.ez === w.ez));

@@ -7,8 +7,8 @@ import { elementCounts, molecularFormula } from "../parsers/formula";
 /** What the carbon skeleton is, by its bonds and rings. "enyne": double and triple bonds together. */
 export type Skeleton = "alkane" | "cycloalkane" | "alkene" | "cycloalkene" | "alkyne" | "cycloalkyne" | "enyne" | "arene";
 /** Groups with atoms other than carbon and hydrogen, the highest-ranking class first. */
-export type ChemClass = "acid" | "ester" | "aldehyde" | "ketone" | "alcohol" | "phenol" | "amine" | "ether" | "halo" | "nitro";
-export const CLASS_ORDER: ChemClass[] = ["acid", "ester", "aldehyde", "ketone", "alcohol", "phenol", "amine", "ether", "halo", "nitro"];
+export type ChemClass = "heterocycle" | "acid" | "ester" | "aldehyde" | "ketone" | "alcohol" | "phenol" | "amine" | "ether" | "halo" | "nitro";
+export const CLASS_ORDER: ChemClass[] = ["heterocycle", "acid", "ester", "aldehyde", "ketone", "alcohol", "phenol", "amine", "ether", "halo", "nitro"];
 export type GeneralFormula = "CnH2n+2" | "CnH2n" | "CnH2n-2" | "CnH2n-6";
 
 export interface Analysis {
@@ -59,9 +59,12 @@ export function analyse(g: Graph): Analysis {
           : cyclic ? "cycloalkane" : "alkane";
 
   const found = new Set<ChemClass>();
+  const ringAtoms = new Set(g.rings.flat());
   g.atoms.forEach((atom, i) => {
     const nb = neighbours(g, i);
-    if (atom.el in HALOGENS) found.add("halo");
+    // an oxygen or nitrogen atom in a ring makes a heterocycle, not an ether or an amine
+    if (ringAtoms.has(i) && !isC(i)) found.add("heterocycle");
+    else if (atom.el in HALOGENS) found.add("halo");
     else if (atom.el === "N") found.add(atom.charge ? "nitro" : "amine");
     else if (atom.el === "O" && !atom.charge && nb.length && nb.every((x) => isC(x.atom))) {
       // the carbon atoms on this oxygen: is one of them a C=O carbon?
@@ -99,7 +102,7 @@ export function analyse(g: Graph): Analysis {
 export type Family = Skeleton | ChemClass | "other";
 export const FAMILY_ORDER: Family[] = [
   ...(["alkane", "cycloalkane", "alkene", "cycloalkene", "alkyne", "cycloalkyne", "enyne", "arene"] as const),
-  ...(["halo", "nitro", "alcohol", "phenol", "ether", "aldehyde", "ketone", "acid", "ester", "amine", "other"] as const),
+  ...(["halo", "nitro", "alcohol", "phenol", "ether", "aldehyde", "ketone", "acid", "ester", "amine", "heterocycle", "other"] as const),
 ];
 export const family = (a: Analysis, named: boolean): Family => (named ? (a.classes[0] ?? a.skeleton) : "other");
 

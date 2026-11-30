@@ -347,6 +347,7 @@ Version 1 is limited on purpose. IUPAC naming is large, and step-by-step explana
 - Aromatic hydrocarbons: benzene with side groups. For two side groups, ortho/meta/para is shown next to the numeric locants.
 - Side groups: alkyl groups (also branched), ring groups (cyclohexyl, phenyl), groups with a double or triple bond (ethenyl), halogens (fluoro, chloro, bromo, iodo), nitro.
 - Alcohols (-ol), including phenol and several -OH groups.
+- Since phase 5: ethers (alkoxy), aldehydes (-al, -carbaldehyde), ketones (-one), carboxylic acids (-oic acid, -carboxylic acid), esters (two-word names), amines (-amine, N-locants), "ylidene" side groups, E/Z inside a side group, two-ring systems (bicyclo, spiro, naphthalene), 20 rings with oxygen or nitrogen that have a name of their own, and chains up to 99 carbons.
 
 **Naming rules chosen.** IUPAC editions and school teaching differ in a few places. These choices are fixed for v1:
 
@@ -355,26 +356,32 @@ Version 1 is limited on purpose. IUPAC naming is large, and step-by-step explana
 | Branched side group | It is named like a small chain, numbered from the point of attachment | `4-(1-methylethyl)heptane` | `isopropyl`, `propan-2-yl` |
 | Benzene with side groups | Systematic name | `methylbenzene` | `toluene` |
 | Parent chain | The chain with the most double and triple bonds, then the longest | `2-ethylbut-1-ene` | Length first (IUPAC 2013): `3-methylidenepentane` |
-| Ring or chain | The ring is the parent, unless the chain carries more -OH groups | `hexylcyclopropane`, `2-cyclohexylethan-1-ol` | `1-cyclopropylhexane` |
+| Ring or chain | The ring is the parent, unless the chain carries more principal groups | `hexylcyclopropane`, `2-cyclohexylethan-1-ol` | `1-cyclopropylhexane` |
+| Several kinds of groups | One kind gives the ending, in this order: carboxylic acid, ester, aldehyde, ketone, alcohol, amine. The others are prefixes: oxo, hydroxy, amino | `4-hydroxypentan-2-one`, `3-oxobutanoic acid` | |
+| Acids, aldehydes, ketones | Systematic names | `ethanoic acid`, `propan-2-one` | `acetic acid`, `acetone` (read as input only) |
+| Esters | Two words in English, one word in German | `ethyl ethanoate`, `Ethylethanoat` | `Essigsäureethylester` |
+| Benzene with one principal group | The name of its own | `phenol`, `aniline`, `benzaldehyde`, `benzoic acid` | `benzenamine` |
+| Rings with oxygen or nitrogen | The name of its own, from a table of 20 rings | `oxolane`, `pyridine`, `1H-pyrrole` | `tetrahydrofuran` (read as input only) |
+| Two rings that share atoms | von Baeyer and spiro names, also for fused rings | `bicyclo[4.4.0]decane` | `decahydronaphthalene` |
 | Locants | Left out where only one position is possible | `chloroethane`, `cyclohexene`, `hexachloroethane` | `1-chloroethane` |
 | Propene | With locant | `prop-1-ene` | `propene` |
 
 Common names that are not used for output (`toluene`, `isobutane` …) stay valid as input, through the common-name dictionary (§7.2).
 
-**Later: compound classes the namer declines today.** They are added last, after phase 4 (see §10, phase 5). Until then the app shows these structures with drawings and formulas, and the explanation says clearly: "Step-by-step naming isn't available for this compound class yet."
+**Phase 5: the classes added last.** The table shows what was planned and what is built. A structure the namer still declines is shown with drawings and formulas, and the explanation says clearly: "Step-by-step naming isn't available for this compound class yet."
 
-| Class | Example | What the namer needs |
+| Class | Example | Status |
 |---|---|---|
-| Ethers | methoxyethane `CCOC` | "alkoxy" prefixes |
-| Aldehydes and ketones | ethanal `CC=O`, propan-2-one `CC(C)=O` | Suffixes -al and -one, the "oxo" prefix, and an order of rank between suffix groups |
-| Carboxylic acids and esters | ethanoic acid `CC(=O)O`, ethyl ethanoate `CCOC(C)=O` | Suffix "-oic acid", and two-word ester names |
-| Amines | methanamine `CN` | Suffix -amine, the "amino" prefix, and N-locants |
-| Double bond between the parent and a side group | methylidenecyclohexane `C=C1CCCCC1` | "ylidene" prefixes |
-| E/Z inside a side group | [(E)-prop-1-enyl]benzene `C/C=C/c1ccccc1` | E/Z labels with locants inside the parentheses |
-| Two equal rings bonded to each other | biphenyl `c1ccccc1-c1ccccc1` | Ring-assembly names (1,1'-biphenyl) |
-| Fused, bridged and spiro rings | naphthalene `c1ccc2ccccc2c1`, spiro[2.2]pentane `C1CC12CC2` | Retained names, and bicyclo and spiro names |
-| Rings with atoms other than carbon | oxirane `C1CO1`, pyridine `c1ccncc1` | Heterocycle names |
-| Chains and rings above 20 carbons | henicosane | Stems above icos- |
+| Ethers | methoxyethane `CCOC` | **Built.** Not built: a ring as part of a long branched alkoxy group |
+| Aldehydes and ketones | ethanal `CC=O`, propan-2-one `CC(C)=O` | **Built**, with "oxo" for the lower-ranking group |
+| Carboxylic acids and esters | ethanoic acid `CC(=O)O`, ethyl ethanoate `CCOC(C)=O` | **Built.** Not built: more than one ester group, an acid group off the parent ("carboxy"), anhydrides, amides, acid halides |
+| Amines | methanamine `CN` | **Built**, with "amino" and N-locants. Not built: a substituted amino group as a prefix (methylamino), and N-groups on a diamine |
+| Double bond between the parent and a side group | methylidenecyclohexane `C=C1CCCCC1` | **Built.** Not built: E/Z at such a double bond |
+| E/Z inside a side group | [(1E)-prop-1-enyl]benzene `C/C=C/c1ccccc1` | **Built** |
+| Two equal rings bonded to each other | biphenyl `c1ccccc1-c1ccccc1` | **Not built** |
+| Fused, bridged and spiro rings | naphthalene `c1ccc2ccccc2c1`, spiro[2.2]pentane `C1CC12CC2` | **Built** for two rings: bicyclo, spiro, naphthalene. Not built: three or more rings, a benzene ring fused to another ring (indane, tetralin), a double bond between two bridgeheads, a two-ring system as a side group |
+| Rings with atoms other than carbon | oxirane `C1CO1`, pyridine `c1ccncc1` | **Built** for 20 single rings with O or N, saturated or aromatic. Not built: rings with one double bond (dihydrofuran), sulfur, such a ring as a side group or fused to another ring |
+| Chains and rings above 20 carbons | henicosane | **Built** up to 99 carbons |
 
 Every added class also needs its German words, its part of the name parsers, its explanation steps, reference compounds, and the OPSIN check.
 
@@ -512,7 +519,7 @@ chem-formula-translator/
 | **2. Core UI** (2–3 wk) | **Done.** Smart input box with detection, safe corrections and "Did you mean …?". Condensed parser. All formats in one result card. Isomer list. Explanation tabs with highlighting. Chain and substituent colouring. i18n (EN + DE keys) |
 | **3. Builder + analysis + aromatics** (2–3 wk) | **Done.** Structure Builder with disabled invalid options. Analysis card. Benzene derivatives in the namer |
 | **4. Export + polish** (1–2 wk) | **Done** (see §13 for what differs from the plan). PNG, SVG and print layout. "General steps only" toggle, step-by-step reveal and "Try it first" mode, accessibility pass, CI, deploy to the static host |
-| **5. More compound classes** (last) | The classes the namer declines today (§6, "Later"), one at a time: ethers, aldehydes and ketones, carboxylic acids and esters, amines, "ylidene" side groups and E/Z in side groups, ring assemblies, fused, bridged and spiro rings, heterocycles, chains above 20 carbons |
+| **5. More compound classes** (last) | **Done, except ring assemblies** (see the table in §6). The classes the namer declines today (§6, "Later"), one at a time: ethers, aldehydes and ketones, carboxylic acids and esters, amines, "ylidene" side groups and E/Z in side groups, ring assemblies, fused, bridged and spiro rings, heterocycles, chains above 20 carbons |
 
 ---
 
@@ -576,7 +583,12 @@ This section lists what the app does today where the text above leaves a choice 
 **Exports (§4.9)**
 - PNG and SVG hold the skeletal drawing, the name, the molecular and condensed formula, the meaning of E and Z, and the colour legend. The typeface in the files is the system's sans-serif typeface.
 
+**Names (§6, phase 5)**
+- Every class of phase 5 is read by the name parser too, in English and German and in both name styles. The reference table has 275 compounds, each with four names. OPSIN reads every English name back, and the cross-check names every isomer of 81 formulas (more than 4000 names).
+- The Structure Builder still offers the 15 groups of version 1. The new classes are reached by typing.
+
 **Not built**
+- Ring assemblies (biphenyl and the like, §6).
 - Playwright end-to-end tests and axe checks in CI (§9). The flows were checked by hand in Chromium at four widths.
 - The "simple / detailed" toggle of §11.
 - A reference set as one CSV file (§9): the reference compounds are in `src/chem/naming/reference.ts`, and the OPSIN cross-check names every isomer of 43 formulas.

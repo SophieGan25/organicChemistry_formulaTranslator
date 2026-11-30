@@ -10,8 +10,8 @@ import type { Subject } from "../chem/explain/explain";
 import { EXPLAIN } from "../chem/explain/texts";
 import { cardSvg, fileName, save, subscript, svgToPng } from "../chem/export/export";
 import type { Graph } from "../chem/graph";
-import { nameText, prefixName, renderName, type NameStyle } from "../chem/names/render";
-import { STEMS, type Lang, type SimplePrefix } from "../chem/names/tables";
+import { locantText, nameText, parentStem, prefixName, renderName, type NameStyle } from "../chem/names/render";
+import type { Lang, SimplePrefix } from "../chem/names/tables";
 import type { NameNode, Step } from "../chem/naming/namer";
 import { TEXT } from "../text";
 import { Explanation } from "./Explanation";
@@ -37,7 +37,7 @@ interface Props {
   fromName: boolean;
 }
 
-const SIMPLE_FORMULA: Record<SimplePrefix, string> = { fluoro: "F", chloro: "Cl", bromo: "Br", iodo: "I", nitro: "NO2", hydroxy: "OH" };
+const SIMPLE_FORMULA: Record<SimplePrefix, string> = { fluoro: "–F", chloro: "–Cl", bromo: "–Br", iodo: "–I", nitro: "–NO2", hydroxy: "–OH", oxo: "=O", amino: "–NH2" };
 const SIZE: [number, number] = [440, 300];
 
 export function Detail({ rdkit, row, lang, style, tryFirst, onTryFirst, fromName }: Props) {
@@ -184,7 +184,7 @@ function AnalysisCard({ row, lang, style }: { row: Row; lang: Lang; style: NameS
     const kinds = new Map<string, { formula: string; locants: number[] }>();
     for (const p of name?.prefixes ?? []) {
       const label = prefixName(p, lang, style).replace(/^[a-z]/, (c) => (lang === "de" ? c.toUpperCase() : c));
-      const kind = kinds.get(label) ?? { formula: `–${p.simple ? SIMPLE_FORMULA[p.simple] : groupFormula(g, p.atoms)}`, locants: [] };
+      const kind = kinds.get(label) ?? { formula: p.simple ? SIMPLE_FORMULA[p.simple] : `${p.link === "ylidene" ? "=" : "–"}${groupFormula(g, p.atoms)}`, locants: [] };
       kind.locants.push(p.locant);
       kinds.set(label, kind);
     }
@@ -196,7 +196,7 @@ function AnalysisCard({ row, lang, style }: { row: Row; lang: Lang; style: NameS
     [t.saturation, `${a.dbe === 0 ? t.saturated : t.unsaturated} · ${t.dbe}: ${a.dbe}`],
     [t.bonds, t.inventory(a.doubleCC, a.tripleCC, a.aromaticRings)],
     [t.carbons, a.carbons],
-    ...(name && !name.aromatic ? [[t.parent(name.kind === "ring"), t.parentValue(name.atoms.length, (name.kind === "ring" ? "cyclo" : "") + STEMS[name.atoms.length])] as [string, string]] : []),
+    ...(name && !name.aromatic ? [[t.parent(name.kind === "ring"), t.parentValue(name.atoms.length, parentStem(name, lang))] as [string, string]] : []),
     [
       t.general,
       a.general
@@ -257,7 +257,7 @@ function AnalysisCard({ row, lang, style }: { row: Row; lang: Lang; style: NameS
                   <td className="py-2 pr-4">
                     <Formula f={group.formula} />
                   </td>
-                  <td className="py-2 pr-4">{group.locants.join(", ")}</td>
+                  <td className="py-2 pr-4">{group.locants.map(locantText).join(", ")}</td>
                   <td className="py-2">×{group.locants.length}</td>
                 </tr>
               ))}

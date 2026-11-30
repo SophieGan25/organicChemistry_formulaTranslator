@@ -9,8 +9,6 @@ const en = {
   and: "and",
   none: "none",
   tabs: { name: "Name", molecular: "Molecular formula", condensed: "Condensed formula", displayed: "Displayed formula", skeletal: "Skeletal formula", analysis: "Analysis" },
-  /** endings offered as answers: -ane, -ene, -yne, -ol */
-  endings: ["-ane", "-ene", "-yne", "-ol", "-al", "-yl"],
   types: {
     alkane: "alkane",
     cycloalkane: "cycloalkane",
@@ -32,6 +30,7 @@ const en = {
     ether: "ether",
     halo: "halogen compound",
     nitro: "nitro compound",
+    heterocycle: "heterocycle",
   },
   series: { "CnH2n+2": "alkane", CnH2n: "alkene or cycloalkane", "CnH2n-2": "alkyne, diene or cycloalkene", "CnH2n-6": "benzene and its alkyl derivatives" },
   /** headings of the groups in the list of structures (§4.4) */
@@ -54,41 +53,82 @@ const en = {
     acid: "Carboxylic acids",
     ester: "Esters",
     amine: "Amines",
+    heterocycle: "Heterocycles (rings with oxygen or nitrogen)",
     other: "Other possible structures (step-by-step naming not available)",
   },
   name: {
     principal: {
       title: "Find the principal group",
-      rule: "A characteristic group gives the name its ending. An –OH group gives the ending -ol. Halogen atoms and nitro groups never give an ending: they are always named as prefixes.",
-      example: (n: number, ending: string, locants: string) =>
-        n === 1 ? `This compound has one –OH group, on C${locants}. The name ends in ${ending}.` : `This compound has ${n} –OH groups, on C${locants}. The name ends in ${ending}.`,
-      ask: "Which ending does an –OH group give the name?",
+      rule: "A characteristic group gives the name its ending. If a compound has several kinds of groups, only the highest one in this order gives the ending: carboxylic acid, ester, aldehyde, ketone, alcohol, amine. The lower ones are named as prefixes: oxo (=O), hydroxy (–OH), amino (–NH2). Halogen atoms, nitro groups and ether groups (alkoxy) are always prefixes.",
+      /** one group, several groups */
+      groups: {
+        ol: ["–OH group", "–OH groups"],
+        amine: ["–NH2 group (amine)", "amine groups"],
+        one: ["C=O group inside the parent (ketone)", "C=O groups inside the parent (ketone)"],
+        al: ["–CHO group (aldehyde)", "–CHO groups (aldehyde)"],
+        oic: ["–COOH group (carboxylic acid)", "–COOH groups (carboxylic acid)"],
+        oate: ["ester group (–COO–)", "ester groups (–COO–)"],
+        carbaldehyde: ["–CHO group on the ring (aldehyde)", "–CHO groups on the ring (aldehyde)"],
+        carboxylic: ["–COOH group on the ring (carboxylic acid)", "–COOH groups on the ring (carboxylic acid)"],
+        carboxylate: ["ester group on the ring", "ester groups on the ring"],
+      },
+      example: (n: number, group: string, ending: string, locants: string) => `This compound has ${n === 1 ? "one" : n} ${group}, on C${locants}. The name ends in ${ending}.`,
+      ask: "Which ending does this group give the name?",
     },
     chain: {
       title: "Find the parent chain",
-      rule: "The parent chain is a continuous chain of carbon atoms. Take the chain with the most –OH groups, then the one with the most double and triple bonds, then the longest one. Every carbon group that is not part of this chain is a side group.",
+      rule: "The parent chain is a continuous chain of carbon atoms. Take the chain with the most principal groups, then the one with the most double and triple bonds, then the longest one. Every carbon group that is not part of this chain is a side group.",
       example: (n: number, stem: string, several: boolean) =>
         `The parent chain has ${n} carbon atom${s(n)}. Its stem is “${stem}”.` + (several ? " More than one chain fits here. The next steps decide between them, or they give the same name." : ""),
       ask: "How many carbon atoms does the parent chain have?",
     },
     ring: {
       title: "Find the parent ring",
-      rule: "A ring of carbon atoms is the parent rather than a chain, unless a chain carries more –OH groups. The name of a ring starts with “cyclo”.",
+      rule: "A ring of carbon atoms is the parent rather than a chain, unless a chain carries more principal groups. The name of a ring starts with “cyclo”.",
       example: (n: number, stem: string) => `The ring has ${n} carbon atoms. Its stem is “cyclo${stem}”.`,
       ask: "How many carbon atoms does the parent ring have?",
     },
     benzene: {
       title: "Find the parent ring",
-      rule: "A ring of six carbon atoms in which three double bonds alternate with single bonds is a benzene ring. It keeps its own name: benzene. With one –OH group on the ring, the parent is called phenol.",
-      example: (phenol: boolean): string => (phenol ? "This compound has a benzene ring with one –OH group. The parent is phenol." : "This compound has a benzene ring. The parent is benzene."),
+      rule: "A ring of six carbon atoms in which three double bonds alternate with single bonds is a benzene ring. It keeps its own name: benzene. A benzene ring with one principal group has a name of its own: phenol (–OH), aniline (–NH2), benzaldehyde (–CHO), benzoic acid (–COOH).",
+      example: (retained: string | null): string =>
+        retained ? `This compound has a benzene ring with one principal group. The parent has a name of its own: ${retained}.` : "This compound has a benzene ring. The parent is benzene.",
       ask: "How many carbon atoms does a benzene ring have?",
+    },
+    bicyclo: {
+      title: "Find the parent ring system",
+      rule: "Two rings that share two or more atoms form a bicyclic system. The two atoms where the rings meet are the bridgeheads. The name is “bicyclo”, then in square brackets the numbers of atoms on the three paths between the bridgeheads, largest first, then the stem for all ring atoms together.",
+      example: (sizes: number[], total: number, stem: string) => `The three paths between the bridgeheads have ${sizes.join(", ")} atoms, and the system has ${total} atoms in all: “${stem}”.`,
+      ask: "How many carbon atoms does the ring system have in all?",
+      numbering: "Numbering starts at one bridgehead. It goes around the longest path to the other bridgehead, comes back around the next longest path, and ends with the shortest path. Among the ways this allows, the lowest numbers go first to the principal group, then to the double bonds, then to the side groups.",
+    },
+    spiro: {
+      title: "Find the parent ring system",
+      rule: "Two rings that share exactly one atom form a spiro compound. The name is “spiro”, then in square brackets the number of atoms of each ring without the shared atom, smaller first, then the stem for all ring atoms together.",
+      example: (sizes: number[], total: number, stem: string) => `Next to the shared atom the rings have ${sizes.join(" and ")} atoms, and the system has ${total} atoms in all: “${stem}”.`,
+      ask: "How many carbon atoms does the ring system have in all?",
+      numbering: "Numbering starts in the smaller ring, at an atom next to the shared atom. It goes around the smaller ring, through the shared atom, and around the larger ring. Among the ways this allows, the lowest numbers go first to the principal group, then to the double bonds, then to the side groups.",
+    },
+    naphthalene: {
+      title: "Find the parent ring system",
+      rule: "Two benzene rings that share two carbon atoms form naphthalene. It keeps its own name.",
+      example: "This compound has two fused benzene rings. The parent is naphthalene.",
+      ask: "How many carbon atoms does naphthalene have?",
+      numbering: "Naphthalene has a fixed numbering: 1 to 4 around one ring and 5 to 8 around the other, each starting next to a shared atom. The two shared atoms are 4a and 8a; they carry no groups. Among the four ways this allows, the lowest numbers go first to the principal group, then to the side groups.",
+    },
+    hetero: {
+      title: "Find the parent ring",
+      rule: "A ring that contains an atom other than carbon is a heterocycle. Common heterocycles have names of their own, for example oxirane, oxolane, piperidine, pyridine and furan. A heterocycle is the parent rather than a ring of carbon atoms only.",
+      example: (name: string) => `This ring is called ${name}.`,
+      ask: "How many atoms does this ring have, carbon or not?",
+      numbering: "In a heterocycle the atom that is not carbon gets the number 1. Oxygen comes before nitrogen. The numbering then runs in the direction that gives the lowest numbers first to the other such atoms, then to the principal group, then to the side groups.",
     },
     numbering: {
       title: (ring: boolean): string => (ring ? "Number the ring" : "Number the parent chain"),
       rule: "Number the carbon atoms of the parent so that the lowest numbers (locants) go first to the principal group, then to the double and triple bonds, then to the side groups. If that still leaves a tie, the side group that comes first in the alphabet gets the lower number.",
-      labels: { ol: "–OH groups", multiple: "double and triple bonds", groups: "side groups" },
+      labels: { suffix: "principal group", multiple: "double and triple bonds", groups: "side groups" },
       example: (items: string[]) => `Locants with this numbering: ${items.join("; ")}. Numbering from the other end gives higher numbers, or the same ones.`,
-      ask: { ol: "Which is the lowest locant of an –OH group?", multiple: "Which is the lowest locant of a double or triple bond?", groups: "Which is the lowest locant of a side group?" },
+      ask: { suffix: "Which is the lowest locant of the principal group?", multiple: "Which is the lowest locant of a double or triple bond?", groups: "Which is the lowest locant of a side group?" },
     },
     multiple: {
       title: "Name the double and triple bonds",
@@ -100,9 +140,10 @@ const en = {
     groups: {
       title: "Name the side groups",
       rule: "A carbon side group is named after its number of carbon atoms, with the ending -yl: methyl (1), ethyl (2), propyl (3). A halogen atom is fluoro, chloro, bromo or iodo, and an –NO2 group is nitro. A branched side group is numbered from the atom that is bound to the parent, and its name stands in parentheses.",
-      item: (name: string, locant: number) => `${name} on C${locant}`,
+      /** `locant`: a number, or N for a group on the nitrogen of an amine */
+      item: (name: string, locant: string) => `${name} on ${locant === "N" ? "N" : `C${locant}`}`,
       example: (items: string[]) => `Side groups here: ${items.join("; ")}.`,
-      ask: (locant: number) => `What is the side group on C${locant} called?`,
+      ask: (locant: string) => `What is the side group on ${locant === "N" ? "the nitrogen atom" : `C${locant}`} called?`,
     },
     multipliers: {
       title: "Count equal side groups",
@@ -123,6 +164,11 @@ const en = {
       item: (from: number, to: number, ez: "E" | "Z") => `At the double bond C${from}=C${to}, the priority groups are on ${ez === "Z" ? "the same side: Z" : "opposite sides: E"}.`,
       ask: (from: number, to: number) => `Where are the priority groups at the double bond C${from}=C${to}?`,
       choices: { Z: "On the same side (Z)", E: "On opposite sides (E)" },
+    },
+    ester: {
+      title: "Name the group on the oxygen atom",
+      rule: "An ester is named in two parts. The first part is the carbon group on the single-bonded oxygen atom, named like a side group. The second part is the acid part with the ending -oate. In English the two parts are two words: ethyl ethanoate.",
+      example: (alkyl: string) => `The group on the oxygen atom is ${alkyl}.`,
     },
     assemble: {
       title: "Put the name together",
@@ -246,7 +292,7 @@ const en = {
     heading: "From the name to the structure",
     split: {
       title: "Split the name into its parts",
-      rule: "A name is built from side groups with their locants, a stem for the number of carbon atoms, an ending for the bonds (-ane, -ene, -yne) and, if there is one, an ending for the principal group (-ol).",
+      rule: "A name is built from side groups with their locants, a stem for the number of carbon atoms, an ending for the bonds (-ane, -ene, -yne) and, if there is one, an ending for the principal group (-ol, -al, -one, -oic acid, -amine).",
       example: (parts: string) => `Parts of this name: ${parts}.`,
     },
     parent: {
@@ -254,6 +300,7 @@ const en = {
       rule: "The stem gives the number of carbon atoms: meth 1, eth 2, prop 3, but 4, pent 5, hex 6, hept 7, oct 8, non 9, dec 10. “cyclo” in front means that the atoms form a ring.",
       chain: (n: number) => `Here: ${n} carbon atom${s(n)} in a chain.`,
       ring: (n: number) => `Here: ${n} carbon atoms in a ring.`,
+      rings: (n: number) => `Here: ${n} carbon atoms in two rings that share atoms.`,
       benzene: "Here: a benzene ring, which has 6 carbon atoms.",
     },
     bonds: {
@@ -264,9 +311,8 @@ const en = {
     },
     groups: {
       title: "Attach the groups",
-      rule: "Each locant in front of a side group, or in front of -ol, names the carbon atom that carries the group. Where the name gives no locant, only one position is possible.",
+      rule: "Each locant in front of a side group, or in front of the last ending, names the carbon atom that carries the group. Where the name gives no locant, only one position is possible. The endings -al and -oic acid always sit on carbon 1.",
       example: (items: string) => (items ? `Here: ${items}.` : "Here: no groups to attach."),
-      ol: (locant: number) => `–OH on C${locant}`,
     },
     hydrogens: {
       title: "Fill up with hydrogen atoms",
@@ -280,7 +326,6 @@ const de: typeof en = {
   and: "und",
   none: "keine",
   tabs: { name: "Name", molecular: "Summenformel", condensed: "Halbstrukturformel", displayed: "Strukturformel", skeletal: "Skelettformel", analysis: "Analyse" },
-  endings: ["-an", "-en", "-in", "-ol", "-al", "-yl"],
   types: {
     alkane: "Alkan",
     cycloalkane: "Cycloalkan",
@@ -302,6 +347,7 @@ const de: typeof en = {
     ether: "Ether",
     halo: "Halogenverbindung",
     nitro: "Nitroverbindung",
+    heterocycle: "Heterocyclus",
   },
   series: { "CnH2n+2": "Alkan", CnH2n: "Alken oder Cycloalkan", "CnH2n-2": "Alkin, Dien oder Cycloalken", "CnH2n-6": "Benzol und seine Alkylderivate" },
   families: {
@@ -323,19 +369,30 @@ const de: typeof en = {
     acid: "Carbonsäuren",
     ester: "Ester",
     amine: "Amine",
+    heterocycle: "Heterocyclen (Ringe mit Sauerstoff oder Stickstoff)",
     other: "Weitere mögliche Strukturen (keine schrittweise Benennung)",
   },
   name: {
     principal: {
       title: "Die Hauptgruppe finden",
-      rule: "Eine funktionelle Gruppe gibt dem Namen seine Endung. Eine OH-Gruppe gibt die Endung -ol. Halogenatome und Nitrogruppen geben nie eine Endung: Sie stehen immer als Vorsilbe im Namen.",
-      example: (n, ending, locants) =>
-        n === 1 ? `Diese Verbindung hat eine OH-Gruppe, an C${locants}. Der Name endet auf ${ending}.` : `Diese Verbindung hat ${n} OH-Gruppen, an C${locants}. Der Name endet auf ${ending}.`,
-      ask: "Welche Endung gibt eine OH-Gruppe dem Namen?",
+      rule: "Eine funktionelle Gruppe gibt dem Namen seine Endung. Hat eine Verbindung mehrere Arten von Gruppen, gibt nur die höchste in dieser Reihenfolge die Endung: Carbonsäure, Ester, Aldehyd, Keton, Alkohol, Amin. Die niedrigeren stehen als Vorsilbe im Namen: Oxo (=O), Hydroxy (–OH), Amino (–NH2). Halogenatome, Nitrogruppen und Ethergruppen (Alkoxy) sind immer Vorsilben.",
+      groups: {
+        ol: ["OH-Gruppe", "OH-Gruppen"],
+        amine: ["NH2-Gruppe (Amin)", "Amingruppen"],
+        one: ["C=O-Gruppe im Stamm (Keton)", "C=O-Gruppen im Stamm (Keton)"],
+        al: ["CHO-Gruppe (Aldehyd)", "CHO-Gruppen (Aldehyd)"],
+        oic: ["COOH-Gruppe (Carbonsäure)", "COOH-Gruppen (Carbonsäure)"],
+        oate: ["Estergruppe (–COO–)", "Estergruppen (–COO–)"],
+        carbaldehyde: ["CHO-Gruppe am Ring (Aldehyd)", "CHO-Gruppen am Ring (Aldehyd)"],
+        carboxylic: ["COOH-Gruppe am Ring (Carbonsäure)", "COOH-Gruppen am Ring (Carbonsäure)"],
+        carboxylate: ["Estergruppe am Ring", "Estergruppen am Ring"],
+      },
+      example: (n, group, ending, locants) => `Diese Verbindung hat ${n === 1 ? "eine" : n} ${group}, an C${locants}. Der Name endet auf ${ending}.`,
+      ask: "Welche Endung gibt diese Gruppe dem Namen?",
     },
     chain: {
       title: "Die Hauptkette finden",
-      rule: "Die Hauptkette ist eine durchgehende Kette von Kohlenstoffatomen. Nimm die Kette mit den meisten OH-Gruppen, dann die mit den meisten Doppel- und Dreifachbindungen, dann die längste. Jede Kohlenstoffgruppe, die nicht zu dieser Kette gehört, ist eine Seitengruppe.",
+      rule: "Die Hauptkette ist eine durchgehende Kette von Kohlenstoffatomen. Nimm die Kette mit den meisten Hauptgruppen, dann die mit den meisten Doppel- und Dreifachbindungen, dann die längste. Jede Kohlenstoffgruppe, die nicht zu dieser Kette gehört, ist eine Seitengruppe.",
       example: (n, stem, several) =>
         `Die Hauptkette hat ${n} Kohlenstoffatom${n === 1 ? "" : "e"}. Ihr Stamm heißt „${stem}“.` +
         (several ? " Hier passen mehrere Ketten. Die nächsten Schritte entscheiden zwischen ihnen, oder sie ergeben denselben Namen." : ""),
@@ -343,22 +400,53 @@ const de: typeof en = {
     },
     ring: {
       title: "Den Hauptring finden",
-      rule: "Ein Ring aus Kohlenstoffatomen ist eher der Stamm als eine Kette, außer eine Kette trägt mehr OH-Gruppen. Der Name eines Rings beginnt mit „cyclo“.",
+      rule: "Ein Ring aus Kohlenstoffatomen ist eher der Stamm als eine Kette, außer eine Kette trägt mehr Hauptgruppen. Der Name eines Rings beginnt mit „cyclo“.",
       example: (n, stem) => `Der Ring hat ${n} Kohlenstoffatome. Sein Stamm heißt „cyclo${stem}“.`,
       ask: "Wie viele Kohlenstoffatome hat der Hauptring?",
     },
     benzene: {
       title: "Den Hauptring finden",
-      rule: "Ein Ring aus sechs Kohlenstoffatomen, in dem sich drei Doppelbindungen mit Einfachbindungen abwechseln, ist ein Benzolring. Er behält seinen eigenen Namen: Benzol. Mit einer OH-Gruppe am Ring heißt der Stamm Phenol.",
-      example: (phenol) => (phenol ? "Diese Verbindung hat einen Benzolring mit einer OH-Gruppe. Der Stamm ist Phenol." : "Diese Verbindung hat einen Benzolring. Der Stamm ist Benzol."),
+      rule: "Ein Ring aus sechs Kohlenstoffatomen, in dem sich drei Doppelbindungen mit Einfachbindungen abwechseln, ist ein Benzolring. Er behält seinen eigenen Namen: Benzol. Ein Benzolring mit einer Hauptgruppe hat einen eigenen Namen: Phenol (–OH), Anilin (–NH2), Benzaldehyd (–CHO), Benzoesäure (–COOH).",
+      example: (retained) =>
+        retained
+          ? `Diese Verbindung hat einen Benzolring mit einer Hauptgruppe. Der Stamm hat einen eigenen Namen: ${retained.replace(/^./, (c) => c.toUpperCase())}.`
+          : "Diese Verbindung hat einen Benzolring. Der Stamm ist Benzol.",
       ask: "Wie viele Kohlenstoffatome hat ein Benzolring?",
+    },
+    bicyclo: {
+      title: "Das Ringsystem finden",
+      rule: "Zwei Ringe, die zwei oder mehr Atome gemeinsam haben, bilden ein bicyclisches System. Die beiden Atome, an denen sich die Ringe treffen, sind die Brückenköpfe. Der Name ist „Bicyclo“, dann in eckigen Klammern die Zahl der Atome auf den drei Wegen zwischen den Brückenköpfen, die größte zuerst, dann der Stamm für alle Ringatome zusammen.",
+      example: (sizes, total, stem) => `Die drei Wege zwischen den Brückenköpfen haben ${sizes.join(", ")} Atome, und das System hat zusammen ${total} Atome: „${stem}“.`,
+      ask: "Wie viele Kohlenstoffatome hat das Ringsystem zusammen?",
+      numbering: "Die Nummerierung beginnt an einem Brückenkopf. Sie läuft über den längsten Weg zum anderen Brückenkopf, über den nächstlängeren Weg zurück und endet mit dem kürzesten Weg. Unter den Möglichkeiten gehen die kleinsten Zahlen zuerst an die Hauptgruppe, dann an die Doppelbindungen, dann an die Seitengruppen.",
+    },
+    spiro: {
+      title: "Das Ringsystem finden",
+      rule: "Zwei Ringe, die genau ein Atom gemeinsam haben, bilden eine Spiroverbindung. Der Name ist „Spiro“, dann in eckigen Klammern die Zahl der Atome jedes Rings ohne das gemeinsame Atom, die kleinere zuerst, dann der Stamm für alle Ringatome zusammen.",
+      example: (sizes, total, stem) => `Neben dem gemeinsamen Atom haben die Ringe ${sizes.join(" und ")} Atome, und das System hat zusammen ${total} Atome: „${stem}“.`,
+      ask: "Wie viele Kohlenstoffatome hat das Ringsystem zusammen?",
+      numbering: "Die Nummerierung beginnt im kleineren Ring, an einem Atom neben dem gemeinsamen Atom. Sie läuft um den kleineren Ring, durch das gemeinsame Atom und um den größeren Ring. Unter den Möglichkeiten gehen die kleinsten Zahlen zuerst an die Hauptgruppe, dann an die Doppelbindungen, dann an die Seitengruppen.",
+    },
+    naphthalene: {
+      title: "Das Ringsystem finden",
+      rule: "Zwei Benzolringe, die zwei Kohlenstoffatome gemeinsam haben, bilden Naphthalin. Es behält seinen eigenen Namen.",
+      example: "Diese Verbindung hat zwei verbundene Benzolringe. Der Stamm ist Naphthalin.",
+      ask: "Wie viele Kohlenstoffatome hat Naphthalin?",
+      numbering: "Naphthalin hat eine feste Nummerierung: 1 bis 4 um den einen Ring und 5 bis 8 um den anderen, jeweils beginnend neben einem gemeinsamen Atom. Die beiden gemeinsamen Atome heißen 4a und 8a; sie tragen keine Gruppen. Unter den vier Möglichkeiten gehen die kleinsten Zahlen zuerst an die Hauptgruppe, dann an die Seitengruppen.",
+    },
+    hetero: {
+      title: "Den Hauptring finden",
+      rule: "Ein Ring, der ein anderes Atom als Kohlenstoff enthält, ist ein Heterocyclus. Häufige Heterocyclen haben eigene Namen, zum Beispiel Oxiran, Oxolan, Piperidin, Pyridin und Furan. Ein Heterocyclus ist eher der Stamm als ein Ring nur aus Kohlenstoffatomen.",
+      example: (name) => `Dieser Ring heißt ${name}.`,
+      ask: "Wie viele Atome hat dieser Ring, Kohlenstoff oder nicht?",
+      numbering: "In einem Heterocyclus bekommt das Atom, das kein Kohlenstoff ist, die Nummer 1. Sauerstoff kommt vor Stickstoff. Die Nummerierung läuft dann in die Richtung, die zuerst den anderen solchen Atomen, dann der Hauptgruppe, dann den Seitengruppen die kleinsten Zahlen gibt.",
     },
     numbering: {
       title: (ring) => (ring ? "Den Ring nummerieren" : "Die Hauptkette nummerieren"),
       rule: "Nummeriere die Kohlenstoffatome des Stamms so, dass die kleinsten Zahlen (Lokanten) zuerst an die Hauptgruppe gehen, dann an die Doppel- und Dreifachbindungen, dann an die Seitengruppen. Bleibt es gleich, bekommt die Seitengruppe die kleinere Zahl, die im Alphabet zuerst kommt.",
-      labels: { ol: "OH-Gruppen", multiple: "Doppel- und Dreifachbindungen", groups: "Seitengruppen" },
+      labels: { suffix: "Hauptgruppe", multiple: "Doppel- und Dreifachbindungen", groups: "Seitengruppen" },
       example: (items) => `Lokanten bei dieser Nummerierung: ${items.join("; ")}. Vom anderen Ende aus wären die Zahlen größer oder gleich.`,
-      ask: { ol: "Was ist der kleinste Lokant einer OH-Gruppe?", multiple: "Was ist der kleinste Lokant einer Doppel- oder Dreifachbindung?", groups: "Was ist der kleinste Lokant einer Seitengruppe?" },
+      ask: { suffix: "Was ist der kleinste Lokant der Hauptgruppe?", multiple: "Was ist der kleinste Lokant einer Doppel- oder Dreifachbindung?", groups: "Was ist der kleinste Lokant einer Seitengruppe?" },
     },
     multiple: {
       title: "Die Doppel- und Dreifachbindungen benennen",
@@ -370,9 +458,9 @@ const de: typeof en = {
     groups: {
       title: "Die Seitengruppen benennen",
       rule: "Eine Seitengruppe aus Kohlenstoff heißt nach der Zahl ihrer Kohlenstoffatome, mit der Endung -yl: Methyl (1), Ethyl (2), Propyl (3). Ein Halogenatom heißt Fluor, Chlor, Brom oder Iod, und eine NO2-Gruppe heißt Nitro. Eine verzweigte Seitengruppe wird von dem Atom aus nummeriert, das am Stamm hängt, und ihr Name steht in Klammern.",
-      item: (name, locant) => `${name} an C${locant}`,
+      item: (name, locant) => `${name} an ${locant === "N" ? "N" : `C${locant}`}`,
       example: (items) => `Seitengruppen hier: ${items.join("; ")}.`,
-      ask: (locant) => `Wie heißt die Seitengruppe an C${locant}?`,
+      ask: (locant) => `Wie heißt die Seitengruppe ${locant === "N" ? "am Stickstoffatom" : `an C${locant}`}?`,
     },
     multipliers: {
       title: "Gleiche Seitengruppen zählen",
@@ -393,6 +481,11 @@ const de: typeof en = {
       item: (from, to, ez) => `An der Doppelbindung C${from}=C${to} liegen die Gruppen mit Vorrang auf ${ez === "Z" ? "derselben Seite: Z" : "entgegengesetzten Seiten: E"}.`,
       ask: (from, to) => `Wo liegen die Gruppen mit Vorrang an der Doppelbindung C${from}=C${to}?`,
       choices: { Z: "Auf derselben Seite (Z)", E: "Auf entgegengesetzten Seiten (E)" },
+    },
+    ester: {
+      title: "Die Gruppe am Sauerstoffatom benennen",
+      rule: "Der Name eines Esters hat zwei Teile. Der erste Teil ist die Kohlenstoffgruppe am einfach gebundenen Sauerstoffatom, benannt wie eine Seitengruppe. Der zweite Teil ist der Säureteil mit der Endung -oat. Im Deutschen bilden beide Teile ein Wort: Ethylethanoat.",
+      example: (alkyl) => `Die Gruppe am Sauerstoffatom ist ${alkyl}.`,
     },
     assemble: {
       title: "Den Namen zusammensetzen",
@@ -516,7 +609,7 @@ const de: typeof en = {
     heading: "Vom Namen zur Struktur",
     split: {
       title: "Den Namen in seine Teile zerlegen",
-      rule: "Ein Name besteht aus Seitengruppen mit ihren Lokanten, einem Stamm für die Zahl der Kohlenstoffatome, einer Endung für die Bindungen (-an, -en, -in) und, wenn vorhanden, einer Endung für die Hauptgruppe (-ol).",
+      rule: "Ein Name besteht aus Seitengruppen mit ihren Lokanten, einem Stamm für die Zahl der Kohlenstoffatome, einer Endung für die Bindungen (-an, -en, -in) und, wenn vorhanden, einer Endung für die Hauptgruppe (-ol, -al, -on, -säure, -amin).",
       example: (parts) => `Teile dieses Namens: ${parts}.`,
     },
     parent: {
@@ -524,6 +617,7 @@ const de: typeof en = {
       rule: "Der Stamm gibt die Zahl der Kohlenstoffatome an: Meth 1, Eth 2, Prop 3, But 4, Pent 5, Hex 6, Hept 7, Oct 8, Non 9, Dec 10. „Cyclo“ davor bedeutet, dass die Atome einen Ring bilden.",
       chain: (n) => `Hier: ${n} Kohlenstoffatom${n === 1 ? "" : "e"} in einer Kette.`,
       ring: (n) => `Hier: ${n} Kohlenstoffatome in einem Ring.`,
+      rings: (n) => `Hier: ${n} Kohlenstoffatome in zwei Ringen mit gemeinsamen Atomen.`,
       benzene: "Hier: ein Benzolring, der 6 Kohlenstoffatome hat.",
     },
     bonds: {
@@ -534,9 +628,8 @@ const de: typeof en = {
     },
     groups: {
       title: "Die Gruppen anhängen",
-      rule: "Jeder Lokant vor einer Seitengruppe oder vor -ol nennt das Kohlenstoffatom, das die Gruppe trägt. Nennt der Name keinen Lokanten, ist nur eine Position möglich.",
+      rule: "Jeder Lokant vor einer Seitengruppe oder vor der letzten Endung nennt das Kohlenstoffatom, das die Gruppe trägt. Nennt der Name keinen Lokanten, ist nur eine Position möglich. Die Endungen -al und -säure sitzen immer am Kohlenstoffatom 1.",
       example: (items) => (items ? `Hier: ${items}.` : "Hier: keine Gruppen anzuhängen."),
-      ol: (locant) => `OH an C${locant}`,
     },
     hydrogens: {
       title: "Mit Wasserstoffatomen auffüllen",
