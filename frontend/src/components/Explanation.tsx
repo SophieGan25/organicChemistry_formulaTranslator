@@ -170,7 +170,7 @@ export function Explanation({ rdkit, smiles, subject, lang, style, tryFirst, onT
                       <span className="flex size-7 shrink-0 items-center justify-center self-center rounded-full bg-ink/8 text-sm font-medium" aria-hidden="true">
                         {i + 1}
                       </span>
-                      <span className="flex-1 text-lg leading-snug font-medium">{s.title}</span>
+                      <span className="min-w-0 flex-1 text-lg leading-snug font-medium [overflow-wrap:anywhere]">{s.title}</span>
                       {s.ref && (
                         <span className="shrink-0 text-xs text-muted">
                           {t.iupac} {s.ref}

@@ -30,7 +30,7 @@ function loadJsme(): Promise<void> {
   return loading;
 }
 
-export function Draw({ id: sectionId, lang, heading, lead, onShow, onClose }: { id?: string; lang: Lang; heading: string; lead: string; onShow: (smiles: string) => void; onClose: () => void }) {
+export function Draw({ lang, heading, lead, onShow, onClose }: { lang: Lang; heading: string; lead: string; onShow: (smiles: string) => void; onClose: () => void }) {
   const t = TEXT[lang].draw;
   const id = useId().replace(/:/g, "");
   const box = useRef<HTMLDivElement>(null);
@@ -57,7 +57,7 @@ export function Draw({ id: sectionId, lang, heading, lead, onShow, onClose }: { 
   }, [id]);
 
   return (
-    <section id={sectionId} aria-labelledby={`${id}-h`} className="mt-6 animate-fade rounded-2xl border border-line bg-surface p-5 sm:p-6 print:hidden">
+    <section aria-labelledby={`${id}-h`} className="mt-6 animate-fade rounded-2xl border border-line bg-surface p-5 sm:p-6 print:hidden">
       <div className="flex items-start justify-between gap-4">
         <div>
           <h2 id={`${id}-h`} className="text-2xl font-medium tracking-tight">

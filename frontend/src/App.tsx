@@ -1,5 +1,5 @@
 // Formula or name → every possible structure, drawn, named and explained.
-// One input box takes every kind of text (§4.2); the Structure Builder is the way without typing (§4.2.1).
+// "Enter as" buttons: a field for formulas and names (§4.2), the drawing editor, and the Structure Builder (§4.2.1). One is open at a time.
 // One structure is open at a time (§4.4): its result card drops down under its row, and a second click closes it.
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { MainModule as RDKitModule } from "@rdkit/rdkit";
@@ -65,7 +65,7 @@ function makeRow(rdkit: RDKitModule, smiles: string): Row | null {
 /** A formula keeps its subscripts; a name or SMILES is plain text */
 const Shown = ({ text, kind }: { text: string; kind?: Kind }) => (kind === "molecular" || kind === "condensed" || (!kind && /^(?:[A-Z][a-z]?|\d|[()=#≡–-])+$/.test(text) && /\d/.test(text)) ? <Formula f={text} /> : <>{text}</>);
 
-const ENTRIES = ["molecular", "condensed", "displayed", "skeletal"] as const;
+const ENTRIES = ["molecular", "condensed", "displayed", "skeletal", "name", "build"] as const;
 type Entry = (typeof ENTRIES)[number];
 
 export default function App() {
@@ -76,15 +76,23 @@ export default function App() {
   const [style, setStyle] = useState<NameStyle>(() => saved("nameStyle", ["current", "older"] as const) ?? "current");
   const [tryFirst, setTryFirst] = useState(() => saved("tryFirst", ["on", "off"] as const) === "on");
   const [page, setPage] = useState(() => location.hash);
-  const [input, setInput] = useState(FIRST);
   const [rdkit, setRdkit] = useState<RDKitModule>();
   const [result, setResult] = useState<Result>({ status: { kind: "working", text: FIRST, n: 0 }, options: [], rows: [] });
   const [open, setOpen] = useState<string | null>(null);
   const [others, setOthers] = useState(false); // the group of structures without a name is open
   const [busy, setBusy] = useState(true);
-  const [building, setBuilding] = useState(false);
-  const [entry, setEntry] = useState<Entry | null>(null); // the formula button whose input is open
+  const [entry, setEntry] = useState<Entry | null>(null); // the "Enter as" button whose field or editor is open
   const [typed, setTyped] = useState("");
+  const label = (e: Entry) => (e === "name" ? t.nameEntry : e === "build" ? t.build : t[e]);
+  const open_ = (e: Entry) => {
+    setTyped("");
+    setEntry(entry === e ? null : e);
+  };
+  /** closes the open field or editor; focus goes back to its button, so keyboard users keep their place */
+  const close = () => {
+    if (entry) document.getElementById(`entry-${entry}`)?.focus({ preventScroll: true });
+    setEntry(null);
+  };
   const latest = useRef(0); // number of the newest conversion; older ones are ignored when they finish
   const t = TEXT[lang];
   const { status, rows } = result;
@@ -219,137 +227,117 @@ export default function App() {
         <div className="print:hidden">
           <h1 className="max-w-4xl animate-rise text-4xl text-balance leading-[1.05] font-medium tracking-[-0.03em] sm:text-5xl">{t.heading}</h1>
           <p className="mt-4 max-w-[62ch] animate-rise text-lg [animation-delay:80ms]">{t.lead}</p>
-          <form
-            className="mt-7 animate-rise [animation-delay:160ms]"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void convert(input);
-            }}
-          >
-            <label htmlFor="formula" className="text-sm font-medium">
-              {t.input}
-            </label>
-            <div className="mt-2 flex max-w-2xl flex-wrap gap-2">
-              {/* §4.2: no warnings while typing; the text is read only after "Convert" */}
-              <input
-                id="formula"
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                aria-describedby="formula-help"
-                autoComplete="off"
-                autoCapitalize="off"
-                autoCorrect="off"
-                spellCheck={false}
-                className="h-13 min-w-0 flex-1 basis-64 rounded-xl border border-ink/55 bg-surface px-4 text-lg transition-ui focus-visible:border-action"
-              />
-              <button type="submit" className={`${PRIMARY} h-13 px-6`}>
-                {t.convert}
+          <h2 id="enter" className="mt-8 animate-rise text-sm font-medium tracking-wide text-muted uppercase [animation-delay:120ms]">
+            {t.enterAs}
+          </h2>
+          {/* each way of entering a structure is a button; its field or editor drops down below the row (one at a time) */}
+          <div role="group" aria-labelledby="enter" className="mt-3 grid animate-rise grid-cols-2 gap-2 [animation-delay:160ms] sm:grid-cols-3 sm:gap-3 xl:grid-cols-6">
+            {ENTRIES.map((e) => (
+              <button
+                key={e}
+                id={`entry-${e}`}
+                type="button"
+                aria-expanded={entry === e}
+                aria-controls="entry"
+                onClick={() => open_(e)}
+                disabled={!rdkit}
+                className={`group flex min-h-20 cursor-pointer items-start justify-between gap-2 rounded-xl border-2 p-3 text-left transition-ui active:scale-[.98] disabled:cursor-wait disabled:opacity-50 sm:p-4 ${
+                  entry === e ? "border-action bg-action text-white" : "border-action/35 bg-surface hover:border-action hover:bg-action/5"
+                }`}
+              >
+                <span className="min-w-0">
+                  <span className="block leading-snug font-medium text-pretty hyphens-auto [overflow-wrap:anywhere]">{label(e)}</span>
+                  <span className={`mt-1 block text-sm [overflow-wrap:anywhere] ${entry === e ? "text-white/85" : "text-muted"}`}>{e === "molecular" || e === "condensed" ? <Formula f={t.hints[e]} /> : t.hints[e]}</span>
+                </span>
+                <Chevron className="mt-1 hidden shrink-0 group-aria-expanded:rotate-180 min-[380px]:block" />
               </button>
-            </div>
-            <p id="formula-help" className="mt-2 max-w-2xl text-sm text-muted">
-              {t.inputHelp}
-            </p>
-          </form>
-          <div className="mt-4 flex animate-rise flex-wrap items-center gap-2 [animation-delay:160ms]">
-            <span className="mr-1 text-sm text-muted">{t.examples}</span>
+            ))}
+          </div>
+
+          <div id="entry">
+            {(entry === "molecular" || entry === "condensed" || entry === "name") && (
+              <form
+                className="mt-3 max-w-2xl animate-fade rounded-2xl border border-line bg-surface p-4 sm:p-5"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  // a formula button says what the text is, so it is read only as that kind; a name or SMILES is read as usual
+                  void convert(typed, entry === "name" ? undefined : entry);
+                  close();
+                }}
+              >
+                <label htmlFor="entry-text" className="font-medium">
+                  {label(entry)}
+                </label>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {/* §4.2: no warnings while typing; the text is read only after "Convert" */}
+                  <input
+                    id="entry-text"
+                    value={typed}
+                    onChange={(e) => setTyped(e.target.value)}
+                    aria-describedby="entry-help"
+                    autoComplete="off"
+                    autoCapitalize="off"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    autoFocus
+                    className="h-13 min-w-0 flex-1 basis-56 rounded-xl border border-ink/55 bg-surface px-4 text-lg transition-ui focus-visible:border-action"
+                  />
+                  <button type="submit" disabled={!typed.trim()} className={`${PRIMARY} h-13 grow px-6 disabled:cursor-not-allowed disabled:opacity-50 sm:grow-0`}>
+                    {t.convert}
+                  </button>
+                </div>
+                <p id="entry-help" className="mt-2 text-sm text-muted">
+                  {t.help[entry]}
+                </p>
+              </form>
+            )}
+            {(entry === "displayed" || entry === "skeletal") && rdkit && (
+              <Draw
+                lang={lang}
+                heading={t[entry]}
+                lead={t.draw[entry]}
+                onClose={close}
+                onShow={(smiles) => {
+                  ++latest.current; // a conversion that is still running must not replace the drawn structure
+                  // a drawing without E or Z stands for each form of its double bonds (§4.4)
+                  showStructures(rdkit, readAs(rdkit, smiles, "smiles")?.smiles ?? []);
+                  close();
+                  document.getElementById("structures")?.scrollIntoView({ behavior: "smooth", block: "start" });
+                }}
+              />
+            )}
+            {entry === "build" && rdkit && (
+              <Builder
+                rdkit={rdkit}
+                lang={lang}
+                style={style}
+                onClose={close}
+                onShow={(smiles) => {
+                  ++latest.current; // a conversion that is still running must not replace the built structure
+                  showStructures(rdkit, [smiles]);
+                  close();
+                  document.getElementById("structures")?.scrollIntoView({ behavior: "smooth", block: "start" });
+                }}
+              />
+            )}
+          </div>
+
+          <div className="mt-5 flex animate-rise flex-wrap items-center gap-2 [animation-delay:200ms]">
+            <span className="w-full text-sm text-muted sm:mr-1 sm:w-auto">{t.examples}</span>
             {EXAMPLES.map((f) => (
               <button
                 key={f}
                 type="button"
                 onClick={() => {
-                  setInput(f);
+                  close();
                   void convert(f);
                 }}
-                className="h-11 cursor-pointer rounded-full border border-ink/40 px-4 transition-ui hover:border-ink hover:bg-ink/5 active:scale-[.97] pointer-fine:h-9"
+                className="h-11 cursor-pointer rounded-full border border-ink/40 px-3 text-sm transition-ui hover:border-ink hover:bg-ink/5 active:scale-[.97] sm:px-4 sm:text-base pointer-fine:h-9"
               >
                 <Shown text={f} />
               </button>
             ))}
           </div>
-          <div className="mt-4 flex animate-rise flex-wrap items-center gap-2 [animation-delay:160ms]">
-            <span className="mr-1 text-sm text-muted">{t.enterAs}</span>
-            {ENTRIES.map((e) => (
-              <button
-                key={e}
-                type="button"
-                aria-expanded={entry === e}
-                aria-controls="entry"
-                onClick={() => setEntry(entry === e ? null : e)}
-                disabled={!rdkit}
-                className={`${BUTTON} disabled:opacity-50 ${entry === e ? "border-ink bg-ink/5" : ""}`}
-              >
-                {t[e]}
-                <span aria-hidden="true" className={`transition-ui ${entry === e ? "rotate-180" : ""}`}>
-                  ▾
-                </span>
-              </button>
-            ))}
-            <button type="button" aria-expanded={building} onClick={() => setBuilding(!building)} disabled={!rdkit} className={`${BUTTON} sm:ml-auto disabled:opacity-50`}>
-              {t.build}
-            </button>
-          </div>
-
-          {(entry === "molecular" || entry === "condensed") && (
-            <form
-              id="entry"
-              className="mt-4 max-w-2xl animate-fade rounded-2xl border border-line bg-surface p-5"
-              onSubmit={(e) => {
-                e.preventDefault();
-                setInput(typed);
-                // the button says what the text is, so it is read only as that kind
-                void convert(typed, entry);
-              }}
-            >
-              <label htmlFor="entry-text" className="text-sm font-medium">
-                {t[entry]}
-              </label>
-              <div className="mt-2 flex flex-wrap gap-2">
-                <input
-                  id="entry-text"
-                  value={typed}
-                  onChange={(e) => setTyped(e.target.value)}
-                  placeholder={entry === "molecular" ? "C4H10" : "CH3CH(CH3)CH3"}
-                  autoComplete="off"
-                  autoCapitalize="off"
-                  autoCorrect="off"
-                  spellCheck={false}
-                  autoFocus
-                  className="h-13 min-w-0 flex-1 basis-56 rounded-xl border border-ink/55 bg-surface px-4 text-lg transition-ui focus-visible:border-action"
-                />
-                <button type="submit" disabled={!typed.trim()} className={`${PRIMARY} h-13 px-6 disabled:cursor-not-allowed disabled:opacity-50`}>
-                  {t.convert}
-                </button>
-              </div>
-            </form>
-          )}
-          {(entry === "displayed" || entry === "skeletal") && rdkit && (
-            <Draw
-              id="entry"
-              lang={lang}
-              heading={t[entry]}
-              lead={t.draw[entry]}
-              onClose={() => setEntry(null)}
-              onShow={(smiles) => {
-                ++latest.current; // a conversion that is still running must not replace the drawn structure
-                // a drawing without E or Z stands for each form of its double bonds (§4.4)
-                showStructures(rdkit, readAs(rdkit, smiles, "smiles")?.smiles ?? []);
-                document.getElementById("structures")?.scrollIntoView({ behavior: "smooth", block: "start" });
-              }}
-            />
-          )}
-          {building && rdkit && (
-            <Builder
-              rdkit={rdkit}
-              lang={lang}
-              style={style}
-              onClose={() => setBuilding(false)}
-              onShow={(smiles) => {
-                ++latest.current; // a conversion that is still running must not replace the built structure
-                showStructures(rdkit, [smiles]);
-                document.getElementById("structures")?.scrollIntoView({ behavior: "smooth", block: "start" });
-              }}
-            />
-          )}
         </div>
 
         <section aria-labelledby="structures" className="mt-10 scroll-mt-4 print:mt-0">
@@ -375,7 +363,6 @@ export default function App() {
                     type="button"
                     className={BUTTON}
                     onClick={() => {
-                      setInput(o.text);
                       void convert(o.text, o.kind);
                     }}
                   >
@@ -388,7 +375,10 @@ export default function App() {
             {status.kind === "unreadable" && (
               <p className="mt-4 flex flex-wrap items-center gap-3">
                 {t.orBuild}
-                <button type="button" className={BUTTON} disabled={!rdkit} onClick={() => setBuilding(true)}>
+                <button type="button" className={BUTTON} disabled={!rdkit} onClick={() => {
+                  setEntry("build");
+                  document.getElementById("entry-build")?.scrollIntoView({ behavior: "smooth", block: "center" });
+                }}>
                   {t.build}
                 </button>
               </p>
