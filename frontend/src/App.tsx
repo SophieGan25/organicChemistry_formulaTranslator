@@ -12,9 +12,10 @@ import { FORMULA_IMPOSSIBLE, FORMULA_TOO_LARGE, formulaCounts } from "./chem/iso
 import { nameText, renderName, type NameStyle } from "./chem/names/render";
 import type { Lang } from "./chem/names/tables";
 import { nameStructure } from "./chem/naming/namer";
-import { readInput, type Kind, type Option, type Reading } from "./chem/parsers/input";
+import { readAs, readInput, type Kind, type Option, type Reading } from "./chem/parsers/input";
 import { getBrowserRDKit } from "./chem/rdkit.browser";
 import { Builder } from "./components/Builder";
+import { Draw } from "./components/Draw";
 import { Detail, type Row } from "./components/Detail";
 import { BUTTON, Chevron, Formula, PRIMARY, Switch } from "./components/ui";
 import { TEXT, type Status } from "./text";
@@ -64,6 +65,9 @@ function makeRow(rdkit: RDKitModule, smiles: string): Row | null {
 /** A formula keeps its subscripts; a name or SMILES is plain text */
 const Shown = ({ text, kind }: { text: string; kind?: Kind }) => (kind === "molecular" || kind === "condensed" || (!kind && /^(?:[A-Z][a-z]?|\d|[()=#≡–-])+$/.test(text) && /\d/.test(text)) ? <Formula f={text} /> : <>{text}</>);
 
+const ENTRIES = ["molecular", "condensed", "displayed", "skeletal"] as const;
+type Entry = (typeof ENTRIES)[number];
+
 export default function App() {
   const [lang, setLang] = useState<Lang>(
     // §4.8: on the first visit the browser language decides
@@ -79,6 +83,8 @@ export default function App() {
   const [others, setOthers] = useState(false); // the group of structures without a name is open
   const [busy, setBusy] = useState(true);
   const [building, setBuilding] = useState(false);
+  const [entry, setEntry] = useState<Entry | null>(null); // the formula button whose input is open
+  const [typed, setTyped] = useState("");
   const latest = useRef(0); // number of the newest conversion; older ones are ignored when they finish
   const t = TEXT[lang];
   const { status, rows } = result;
@@ -259,11 +265,78 @@ export default function App() {
                 <Shown text={f} />
               </button>
             ))}
-            <button type="button" aria-expanded={building} onClick={() => setBuilding(!building)} disabled={!rdkit} className={`${BUTTON} ml-auto disabled:opacity-50`}>
+          </div>
+          <div className="mt-4 flex animate-rise flex-wrap items-center gap-2 [animation-delay:160ms]">
+            <span className="mr-1 text-sm text-muted">{t.enterAs}</span>
+            {ENTRIES.map((e) => (
+              <button
+                key={e}
+                type="button"
+                aria-expanded={entry === e}
+                aria-controls="entry"
+                onClick={() => setEntry(entry === e ? null : e)}
+                disabled={!rdkit}
+                className={`${BUTTON} disabled:opacity-50 ${entry === e ? "border-ink bg-ink/5" : ""}`}
+              >
+                {t[e]}
+                <span aria-hidden="true" className={`transition-ui ${entry === e ? "rotate-180" : ""}`}>
+                  ▾
+                </span>
+              </button>
+            ))}
+            <button type="button" aria-expanded={building} onClick={() => setBuilding(!building)} disabled={!rdkit} className={`${BUTTON} sm:ml-auto disabled:opacity-50`}>
               {t.build}
             </button>
           </div>
 
+          {(entry === "molecular" || entry === "condensed") && (
+            <form
+              id="entry"
+              className="mt-4 max-w-2xl animate-fade rounded-2xl border border-line bg-surface p-5"
+              onSubmit={(e) => {
+                e.preventDefault();
+                setInput(typed);
+                // the button says what the text is, so it is read only as that kind
+                void convert(typed, entry);
+              }}
+            >
+              <label htmlFor="entry-text" className="text-sm font-medium">
+                {t[entry]}
+              </label>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <input
+                  id="entry-text"
+                  value={typed}
+                  onChange={(e) => setTyped(e.target.value)}
+                  placeholder={entry === "molecular" ? "C4H10" : "CH3CH(CH3)CH3"}
+                  autoComplete="off"
+                  autoCapitalize="off"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  autoFocus
+                  className="h-13 min-w-0 flex-1 basis-56 rounded-xl border border-ink/55 bg-surface px-4 text-lg transition-ui focus-visible:border-action"
+                />
+                <button type="submit" disabled={!typed.trim()} className={`${PRIMARY} h-13 px-6 disabled:cursor-not-allowed disabled:opacity-50`}>
+                  {t.convert}
+                </button>
+              </div>
+            </form>
+          )}
+          {(entry === "displayed" || entry === "skeletal") && rdkit && (
+            <Draw
+              id="entry"
+              lang={lang}
+              heading={t[entry]}
+              lead={t.draw[entry]}
+              onClose={() => setEntry(null)}
+              onShow={(smiles) => {
+                ++latest.current; // a conversion that is still running must not replace the drawn structure
+                // a drawing without E or Z stands for each form of its double bonds (§4.4)
+                showStructures(rdkit, readAs(rdkit, smiles, "smiles")?.smiles ?? []);
+                document.getElementById("structures")?.scrollIntoView({ behavior: "smooth", block: "start" });
+              }}
+            />
+          )}
           {building && rdkit && (
             <Builder
               rdkit={rdkit}

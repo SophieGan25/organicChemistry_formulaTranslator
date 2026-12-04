@@ -29,6 +29,13 @@ const en = {
   inputHelp: "Molecular formula (C5H10), structural formula (CH3CH2OH), SMILES, or a name in English or German.",
   convert: "Convert",
   build: "Build structure",
+  enterAs: "Enter as",
+  draw: {
+    displayed: "Draw every atom and every bond, hydrogens included. Then show the result: you get the name and every other formula.",
+    skeletal: "Draw the carbon chain as lines: each corner and each end is a carbon atom. Write only atoms other than carbon. Then show the result.",
+    loading: "Loading the drawing editor …",
+    failed: "The drawing editor could not be loaded. Try the Structure Builder instead.",
+  },
   examples: "Try",
   structures: "Possible structures",
   readAs: (text: ReactNode, kind: string): ReactNode => (
@@ -62,7 +69,7 @@ const en = {
       case "read":
         return s.n === 1 ? <>{F} stands for one structure.</> : <>{F} can stand for {s.n} structures.</>;
       case "built":
-        return <>This is the structure you built.</>;
+        return s.n > 1 ? <>Your structure has {s.n} forms at its double bonds.</> : <>This is the structure you made.</>;
       case "none":
         return <>No structure is possible for {F}.</>;
       case "impossible":
@@ -200,7 +207,7 @@ const en = {
       ],
       [
         "Open-source software",
-        "This app uses RDKit (BSD 3-Clause licence) for structures and drawings, Surge with nauty (Apache-2.0 licence) to list structures, React (MIT licence) and the typeface IBM Plex Sans (SIL Open Font Licence 1.1). OPSIN (MIT licence) checks the names during development and is not part of the app.",
+        "This app uses RDKit (BSD 3-Clause licence) for structures and drawings, the JSME editor (BSD 3-Clause licence) for drawing structures, Surge with nauty (Apache-2.0 licence) to list structures, React (MIT licence) and the typeface IBM Plex Sans (SIL Open Font Licence 1.1). OPSIN (MIT licence) checks the names during development and is not part of the app.",
       ],
     ],
     host: "GitHub's privacy statement",
@@ -220,6 +227,13 @@ const de: typeof en = {
   inputHelp: "Summenformel (C5H10), Strukturformel (CH3CH2OH), SMILES oder ein Name auf Deutsch oder Englisch.",
   convert: "Umwandeln",
   build: "Struktur bauen",
+  enterAs: "Eingeben als",
+  draw: {
+    displayed: "Zeichne jedes Atom und jede Bindung, auch die Wasserstoffatome. Dann zeig das Ergebnis: Du bekommst den Namen und jede andere Formel.",
+    skeletal: "Zeichne die Kohlenstoffkette als Linien: Jede Ecke und jedes Ende ist ein Kohlenstoffatom. Schreib nur Atome, die kein Kohlenstoff sind. Dann zeig das Ergebnis.",
+    loading: "Der Zeicheneditor wird geladen …",
+    failed: "Der Zeicheneditor konnte nicht geladen werden. Nimm stattdessen den Strukturbaukasten.",
+  },
   examples: "Beispiele",
   structures: "Mögliche Strukturen",
   readAs: (text, kind) => (
@@ -252,7 +266,7 @@ const de: typeof en = {
       case "read":
         return s.n === 1 ? <>{F} steht für eine Struktur.</> : <>{F} kann für {s.n} Strukturen stehen.</>;
       case "built":
-        return <>Das ist die Struktur, die du gebaut hast.</>;
+        return s.n > 1 ? <>Deine Struktur hat {s.n} Formen an ihren Doppelbindungen.</> : <>Das ist die Struktur, die du erstellt hast.</>;
       case "none":
         return <>Für {F} ist keine Struktur möglich.</>;
       case "impossible":
@@ -389,7 +403,7 @@ const de: typeof en = {
       ],
       [
         "Open-Source-Software",
-        "Diese App nutzt RDKit (BSD-3-Clause-Lizenz) für Strukturen und Zeichnungen, Surge mit nauty (Apache-2.0-Lizenz) zum Auflisten der Strukturen, React (MIT-Lizenz) und die Schrift IBM Plex Sans (SIL Open Font License 1.1). OPSIN (MIT-Lizenz) prüft die Namen während der Entwicklung und ist nicht Teil der App.",
+        "Diese App nutzt RDKit (BSD-3-Clause-Lizenz) für Strukturen und Zeichnungen, den JSME-Editor (BSD-3-Clause-Lizenz) zum Zeichnen von Strukturen, Surge mit nauty (Apache-2.0-Lizenz) zum Auflisten der Strukturen, React (MIT-Lizenz) und die Schrift IBM Plex Sans (SIL Open Font License 1.1). OPSIN (MIT-Lizenz) prüft die Namen während der Entwicklung und ist nicht Teil der App.",
       ],
     ],
     host: "Datenschutzerklärung von GitHub",

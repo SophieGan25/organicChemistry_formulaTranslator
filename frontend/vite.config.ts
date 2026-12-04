@@ -1,6 +1,10 @@
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vitest/config'
+import { cpSync } from 'node:fs'
+
+// the JSME drawing editor is served from the app's own files (public/jsme), never from another server
+cpSync('node_modules/jsme-editor', 'public/jsme', { recursive: true })
 
 // https://vite.dev/config/
 export default defineConfig({

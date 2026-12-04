@@ -29,3 +29,6 @@ src/chem/isomers/surge.wasm
 
 # OPSIN JAR for the cross-check tests (npm run setup:opsin)
 tools/
+
+# copied from node_modules/jsme-editor by vite.config.ts
+public/jsme/

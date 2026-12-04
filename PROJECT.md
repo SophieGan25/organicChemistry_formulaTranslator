@@ -576,6 +576,9 @@ This section lists what the app does today where the text above leaves a choice 
 - When the input was a name, a box "From the name to the structure" explains the way back, for the name the app writes.
 - The print layout holds the result card, the analysis and every tab with every step.
 
+**Drawing editor (2026-12-04)**
+- The user decided to add a drawing editor after all: Four buttons under the examples ("Enter as": molecular formula, condensed structural formula, displayed formula, skeletal formula) each open a drop-down. The first two hold an input field that reads the text only as that kind; the last two open JSME (BSD-3-Clause), served from the app's own files. A skeletal or displayed formula drawn there (hydrogens may be drawn as atoms) gives the name and every other format. The form-based Structure Builder stays.
+
 **Structure Builder (§4.2.1)**
 - The form-based builder is kept (open decision of §7.2). Bond orders and carbon atoms are buttons, not select boxes, so a choice that is not available can keep the focus and show its reason. The group is a select box: every group needs one bond, so no group ever has to be switched off.
 - 15 groups. A group cannot carry a group. Changing the kind of parent starts a new structure.
