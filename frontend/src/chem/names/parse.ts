@@ -8,7 +8,10 @@ import { nameStructure, type NameNode, type Poly, type SuffixKind } from "../nam
 import { canonicalSmiles } from "../rdkit";
 import { COMPLEX_MULTIPLIERS, HALOGENS, HETERO_RINGS, MULTIPLIERS, SIMPLE_PREFIX, STEMS, WORDS, type HeteroRing, type SimplePrefix } from "./tables";
 
-/** `locants` are missing where the name gives none: "dichloroethane". Locant 0 is the nitrogen of the amine (N-methyl). */
+/**
+ * `locants` are missing where the name gives none: "dichloroethane". Locant 0 is the nitrogen of the amine (N-methyl).
+ * A primed locant (4′) is read as 4.5, as the namer stores it.
+ */
 export interface PFeature {
   locants?: number[];
   count: number;
@@ -27,6 +30,8 @@ export interface PNode {
   poly?: Poly;
   /** a ring with oxygen or nitrogen that has a name of its own: oxolane, pyridine */
   hetero?: HeteroRing;
+  /** two equal rings joined by one bond: 1,1′-biphenyl (kind "benzene"), 1,1′-bi(cyclohexane). `n` counts both rings */
+  assembly?: boolean;
   /** a side group binds to its parent through the atom with this locant */
   attach: number;
   double?: PFeature;
@@ -74,6 +79,13 @@ const both = (pick: (w: (typeof WORDS)["en"]) => string) => [...new Set([pick(WO
 const SUFFIXES = (["ol", "amine", "one", "al", "oic", "oate", "carbaldehyde", "carboxylic", "carboxylate"] as const).map((kind) => [kind, both((w) => w[kind])] as const);
 const RETAINED_SUFFIXES = (["ol", "amine", "carbaldehyde", "carboxylic", "carboxylate"] as const).map((kind) => [kind, both((w) => w.retained[kind])] as const);
 /** oxolane, oxolan (before -2-one), Oxolan; pyrrole for 1H-pyrrole */
+/** 1,1′-biphenyl and 1,1′-bi(cyclohexane), with or without their locants, and in brackets before an ending: [1,1′-biphenyl]-4-ol */
+const ASSEMBLY_WORDS = (
+  [
+    [{ kind: "benzene", n: 12, attach: 1, groups: [], assembly: true }, ["biphenyl"]],
+    ...STEMS.flatMap((stem, n) => (n < 3 ? [] : [[{ kind: "ring", n: 2 * n, attach: 1, groups: [], assembly: true }, [`bi(cyclo${stem}ane)`, `bi(cyclo${stem}an)`]]])),
+  ] as [PNode, string[]][]
+).map(([node, words]) => [node, words.flatMap((w) => [w, `1,1'-${w}`]).flatMap((w) => [w, `(${w})`])] as const);
 const HETERO_WORDS = HETERO_RINGS.map((ring) => [ring, [...new Set([ring.en, ring.en.replace(/e$/, ""), ring.de].flatMap((word) => [word.toLowerCase(), word.toLowerCase().replace(/^1h-/, "")]))]] as const);
 /** endings that sit at the end of a chain and take no locant */
 const atEnd = (kind: SuffixKind) => kind === "al" || kind === "oic" || kind === "oate";
@@ -88,9 +100,9 @@ function grammar(s: string) {
   const hyphen = (i: number) => (s[i] === "-" ? i + 1 : i);
   /** Locants at position i, with and without: [[2, 3], next] and [undefined, i]. "n" is the nitrogen: N-methyl */
   const locants = (i: number): [number[] | undefined, number][] => {
-    const m = /^((?:\d+|n)(?:,(?:\d+|n))*)(-?)/.exec(s.slice(i, i + 80));
+    const m = /^((?:\d+'?|n)(?:,(?:\d+'?|n))*)(-?)/.exec(s.slice(i, i + 80));
     if (!m || (!m[2] && m[1].includes("n"))) return [[undefined, i]];
-    return [[m[1].split(",").map((x) => (x === "n" ? 0 : Number(x))), i + m[0].length], [undefined, i]];
+    return [[m[1].split(",").map((x) => (x === "n" ? 0 : x.endsWith("'") ? Number(x.slice(0, -1)) + 0.5 : Number(x))), i + m[0].length], [undefined, i]];
   };
   /** `elided`: tetrol, not tetraol */
   const multiplier = (i: number, complex: boolean, elided = false): R<number> => {
@@ -156,6 +168,7 @@ function grammar(s: string) {
       const all: R<PNode> = [];
       // a ring name that starts with its own locants stands where it is: 2-methyl-1,4-dioxane
       if (!front) for (const [ring, words] of HETERO_WORDS) for (const k of lits(j, words)) cores.push([{ kind: "ring", n: ring.atoms.length, attach: 1, groups: [], hetero: ring }, k]);
+      if (!front) for (const [node, words] of ASSEMBLY_WORDS) for (const k of lits(j, words)) cores.push([node, k]);
       for (const [node, k] of cores) {
         all.push([node, k]);
         for (const [kind, words] of SUFFIXES) for (const [f, e] of feature(k, words, true)) all.push([{ ...node, suffix: { ...f, kind } }, e]);
@@ -235,7 +248,7 @@ function grammar(s: string) {
 
 /** Every way the grammar reads the text, the plainest reading first. An empty list: this is no name the app knows. */
 export function parseName(input: string): ParsedName[] {
-  let text = input.trim().toLowerCase().replace(/[[{]/g, "(").replace(/[\]}]/g, ")").replace(/[‐‑–—]/g, "-").replace(/\s+acid$/, "acid");
+  let text = input.trim().toLowerCase().replace(/[[{]/g, "(").replace(/[\]}]/g, ")").replace(/[‐‑–—]/g, "-").replace(/[′’]/g, "'").replace(/\s+acid$/, "acid");
   const stereo: ParsedName["stereo"] = [];
   const letters = (labels: string) => {
     for (const part of labels.split(",")) stereo.push({ locant: part.length > 1 ? Number(part.slice(0, -1)) : undefined, ez: part.at(-1)!.toUpperCase() as "E" | "Z" });
@@ -258,7 +271,7 @@ export function parseName(input: string): ParsedName[] {
   }
   text = text.replace(/^n-(?!.*(?:amin|anilin))/, ""); // n-butane: the unbranched chain, which is what the plain name means. N-methyl… of an amine stays.
   for (const [from, to] of RETAINED_GROUPS) text = text.replace(from, to);
-  if (!text || /[^a-zäöü0-9,.()\s-]/.test(text)) return [];
+  if (!text || /[^a-zäöü0-9,.()'\s-]/.test(text)) return [];
 
   const found = new Map<string, PNode>();
   const add = (node: PNode) => {
@@ -345,7 +358,7 @@ class Mol {
 function* picks(f: PFeature | undefined, max: number, repeat: boolean): Generator<number[]> {
   if (!f) yield [];
   else if (f.locants) {
-    if (f.locants.every((l) => l >= 0 && l <= max)) yield f.locants;
+    if (f.locants.every((l) => Number.isInteger(l) && l >= 0 && l <= max)) yield f.locants;
   } else {
     const walk = function* (from: number, left: number): Generator<number[]> {
       if (!left) yield [];
@@ -391,6 +404,12 @@ function skeleton(node: PNode): [number, number, 1 | 2][] {
   const n = node.n;
   const run = (from: number, to: number): [number, number, 1 | 2][] => Array.from({ length: Math.max(0, to - from) }, (_, k) => [from + k, from + k + 1, 1]);
   const p = node.poly;
+  if (node.assembly) {
+    // each ring 1…size, then size + 1…n (1′…), joined by the bond 1–1′
+    const size = n / 2;
+    const ring = (o: number) => [...run(o + 1, o + size), [o + size, o + 1, 1] as [number, number, 1]].map(([i, j], k): [number, number, 1 | 2] => [i, j, node.kind === "benzene" && k % 2 === 0 ? 2 : 1]);
+    return [...ring(0), ...ring(size), [1, size + 1, 1]];
+  }
   // naphthalene: 9 is carbon 4a and 10 is carbon 8a
   if (p?.kind === "naphthalene") return [[1, 2, 2], [2, 3, 1], [3, 4, 2], [4, 9, 1], [9, 5, 1], [5, 6, 2], [6, 7, 1], [7, 8, 2], [8, 10, 1], [10, 1, 1], [9, 10, 2]];
   // spiro[a.b]: the smaller ring is 1…a, the shared atom is a + 1
@@ -407,6 +426,14 @@ function skeleton(node: PNode): [number, number, 1 | 2][] {
 
 /** Builds `node` into a copy of `mol`, bound to atom `to` (-1: nothing). Yields every structure the name allows. */
 function* build(mol: Mol, node: PNode, to: number, order: 1 | 2 = 1): Generator<{ mol: Mol; atoms: number[] }> {
+  if (!Number.isInteger(node.attach)) return;
+  if (node.assembly) {
+    // k′ (read as k + 0.5) is atom size + k; a locant without a prime above the ring size fits nowhere
+    const size = node.n / 2;
+    const at = (l: number) => (Number.isInteger(l) ? (l > size ? -1 : l) : size + Math.floor(l));
+    const unprime = <T extends PFeature>(f: T): T => (f.locants ? { ...f, locants: f.locants.map(at) } : f);
+    node = { ...node, suffix: node.suffix && unprime(node.suffix), groups: node.groups.map(unprime) };
+  }
   const m0 = mol.clone();
   const atoms = Array.from({ length: node.n }, (_, i) => m0.add(node.hetero?.atoms[i] ?? "C"));
   /** locant → the bond from that carbon to the next one (in a single ring, the last carbon binds to carbon 1) */
@@ -417,7 +444,7 @@ function* build(mol: Mol, node: PNode, to: number, order: 1 | 2 = 1): Generator<
   }
   const raise = (m: Mol, l: number, bondOrder: 2 | 3) => bondAt.has(l) && m.raise(bondAt.get(l)!, bondOrder);
   if (to >= 0 && (node.attach > node.n || !m0.bond(atoms[node.attach - 1], to, order))) return;
-  if ((node.kind === "benzene" || node.poly?.kind === "naphthalene" || node.hetero) && (node.double || node.triple)) return;
+  if ((node.kind === "benzene" || node.poly?.kind === "naphthalene" || node.hetero || node.assembly) && (node.double || node.triple)) return;
   const kind = node.suffix?.kind;
   // -al, -oic acid and -oate sit at the ends of the chain
   const ends = kind && atEnd(kind) && !node.suffix!.locants ? { ...node.suffix!, locants: [1, node.n].slice(0, node.suffix!.count) } : node.suffix;
@@ -481,7 +508,7 @@ export function readName(rdkit: RDKitModule, text: string): NameReading | null {
 }
 
 function structures(rdkit: RDKitModule, parsed: ParsedName): string[] {
-  if (parsed.position && parsed.node.kind !== "benzene") return [];
+  if (parsed.position && (parsed.node.kind !== "benzene" || parsed.node.assembly)) return [];
   const found = new Map<string, { g: Graph; written: string; atoms: number[] }>();
   let built = 0;
   for (const { mol, atoms } of build(new Mol(), parsed.node, -1)) {

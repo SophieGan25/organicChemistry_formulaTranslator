@@ -93,7 +93,7 @@ describe("explain", () => {
   });
 
   it("asks a question with one right answer wherever it asks one", () => {
-    for (const smiles of ["CC=C(C)C", "C/C=C/CO", "CC(C)C(C)(C)CCl", "Cc1ccccc1O", "C1CCCCC1C", "CC#CC"])
+    for (const smiles of ["CC=C(C)C", "C/C=C/CO", "CC(C)C(C)(C)CCl", "Cc1ccccc1O", "C1CCCCC1C", "CC#CC", "Oc1ccc(cc1)-c1ccc(Cl)cc1", "Oc1ccc(cc1)-c1ccc(O)cc1", "C1CCCCC1C1CCCCC1"])
       for (const lang of ["en", "de"] as const)
         for (const tab of TABS)
           for (const step of explain(tab, subject(smiles), lang, "current")) {
@@ -107,6 +107,24 @@ describe("explain", () => {
     expect(parent.choices[parent.answer]).toBe("4");
     const stereo = explain("name", subject("C/C=C/CO"), "en", "current").find((s) => s.id === "stereo")!.question!;
     expect(stereo.choices[stereo.answer]).toBe("On opposite sides (E)");
+  });
+
+  it("explains a ring assembly with primed locants", () => {
+    const steps = explain("name", subject("Oc1ccc(cc1)-c1ccc(Cl)cc1"), "en", "current");
+    expect(steps.find((s) => s.id === "parent")!.title).toBe("Find the parent ring assembly");
+    expect(steps.find((s) => s.id === "numbering")!.example).toContain("4′");
+    const backbone = explain("displayed", subject("Clc1ccc(cc1)-c1ccc(Cl)cc1"), "en", "current").find((s) => s.id === "backbone")!;
+    expect(backbone.example).toBe("Here: two rings of 6 carbon atoms each, joined by one bond, with side groups on C4,4′.");
+    // a primed principal group marks the atoms of both –OH groups
+    const diol = explain("name", subject("Oc1ccc(cc1)-c1ccc(O)cc1"), "en", "current").find((s) => s.id === "principal-group")!;
+    expect(diol.atoms).toHaveLength(4);
+    expect(fromNameSteps(subject("Oc1ccc(cc1)-c1ccc(Cl)cc1"), "en", "current").map((s) => s.example)).toEqual([
+      "Parts of this name: 4′-chloro | [1,1′-biphenyl]-4-ol.",
+      "Here: two rings of 6 carbon atoms each, joined by one bond.",
+      "Here: the three double bonds of each benzene ring.",
+      "Here: chloro on C4′; –OH group on C4.",
+      "Result: C12H9ClO.",
+    ]);
   });
 
   it("explains each of the other formats", () => {

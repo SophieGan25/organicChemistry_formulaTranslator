@@ -143,7 +143,13 @@ describe("nameStructure: rules", () => {
     expect(why("C1CCC2=C(C1)CCCC2")).toBe("polycyclic"); // the double bond joins the two bridgeheads
     expect(why("CC(C)C1CC2CCC1C2")).toBe("named");
     expect(why("OCCC1CC2CCC1C2")).toBe("polycyclic"); // a two-ring system as a side group
-    expect(why("c1ccccc1-c1ccccc1")).toBe("ring-assembly"); // biphenyl
+    expect(why("c1ccccc1-c1ccccc1")).toBe("named"); // 1,1′-biphenyl
+    expect(why("c1ccc(cc1)-c1ccc(cc1)-c1ccccc1")).toBe("ring-assembly"); // terphenyl: three rings in a row
+    expect(why("OCCc1ccc(cc1)-c1ccccc1")).toBe("ring-assembly"); // biphenyl-4-yl as a side group, not (4-phenylphenyl)
+    expect(why("C1=CCCCC1C1CCCCC1")).toBe("ring-assembly"); // one of the two rings has a double bond
+    expect(why("OC1CCC(CC1)C1CCCCC1")).toBe("ring-assembly"); // [1,1′-bi(cyclohexan)]-4-ol: form not settled
+    expect(why("C1CCC(CC1)c1ccc(cc1)-c1ccccc1")).toBe("ring-assembly"); // another ring next to the assembly
+    expect(why("C1CCC(CC1)c1ccccc1")).toBe("named"); // cyclohexylbenzene: two different rings
     expect(why("C1=COCC1")).toBe("heterocycle"); // a ring with oxygen and one double bond has no name in the table
     expect(why("C1CCC2OCCC2C1")).toBe("heterocycle"); // two rings, one with oxygen
     expect(why("OCCC1CCCO1")).toBe("heterocycle"); // a ring with oxygen as a side group

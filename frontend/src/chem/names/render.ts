@@ -15,14 +15,26 @@ export interface Segment {
 /** The stem of a parent with what stands in front of it: "but", "cyclohex", "bicyclo[2.2.1]hept", "spiro[4.5]dec" */
 export function parentStem(node: NameNode, lang: Lang): string {
   const w = WORDS[lang];
+  if (node.assembly) return node.aromatic ? `1,1′-bi${w.phenyl}` : `1,1′-bi(${w.cyclo}${STEMS[node.atoms.length / 2]}${w.ane})`;
   if (node.hetero) return node.hetero[lang];
   if (node.aromatic) return node.poly ? w.naphthalene : w.benzene;
   const front = node.poly ? `${w[node.poly.kind]}[${node.poly.sizes.join(".")}]` : node.kind === "ring" ? w.cyclo : "";
   return front + STEMS[node.atoms.length];
 }
 
-/** A locant as it is written: 0 stands for the nitrogen of an amine (N-methyl) */
-export const locantText = (locant: number) => (locant === 0 ? "N" : String(locant));
+/** A locant as it is written: 0 stands for the nitrogen of an amine (N-methyl), 4.5 for 4′ in a ring assembly */
+export const locantText = (locant: number) => (locant === 0 ? "N" : Number.isInteger(locant) ? String(locant) : `${Math.floor(locant)}′`);
+
+/** The atom of the parent with this locant; 4′ (4.5) is atom 4 of the second ring of an assembly */
+export const atomAt = (node: NameNode, locant: number) => node.atoms[Number.isInteger(locant) ? locant - 1 : node.atoms.length / 2 + Math.floor(locant) - 1];
+
+/** Each atom of the parent with its locant as it is written, for numbered drawings: naphthalene's 4a and 8a get none */
+export const atomLocants = (node: NameNode): [atom: number, locant: string][] =>
+  (node.poly?.kind === "naphthalene" ? node.atoms.slice(0, 8) : node.atoms).map((a, i) => [
+    a,
+    // an ASCII apostrophe: RDKit's atom labels drop the prime sign ′
+    node.assembly && i >= node.atoms.length / 2 ? `${i - node.atoms.length / 2 + 1}'` : String(i + 1),
+  ]);
 
 export function renderName(name: NameNode, lang: Lang, style: NameStyle = "current"): Segment[] {
   const parts = nodeParts(name, lang, style);
@@ -119,7 +131,12 @@ function nodeParts(node: NameNode, lang: Lang, style: NameStyle): { prefixes: { 
   const atEnd = (kind: SuffixKind) => kind === "al" || kind === "oic" || kind === "oate";
   let text: string;
   let stem = true; // the text so far is a bare stem, which takes an "a" before di-, tri- …
-  if (node.hetero) {
+  if (node.assembly) {
+    // a ring assembly with an ending is set in square brackets: [1,1′-biphenyl]-4-ol
+    stem = false;
+    text = suffix ? `[${parentStem(node, lang)}]` : parentStem(node, lang);
+    if (suffix) endings.push({ locants: suffix.locants, shown: true, word: w[suffix.kind] });
+  } else if (node.hetero) {
     // oxolane, pyridine: the ring has a name of its own
     stem = false;
     text = node.hetero[lang];
@@ -152,8 +169,8 @@ function nodeParts(node: NameNode, lang: Lang, style: NameStyle): { prefixes: { 
     else if (text.endsWith("e") && /^[aeiouy]/.test(word)) text = text.slice(0, -1); // propan-2-ol, but-1-en-3-yne
     if (s.shown) {
       // a name that starts with bicyclo[…] keeps its locants where they are
-      if (style === "older" && !front && !node.poly && !node.hetero) front = `${s.locants.join(",")}-`;
-      else text += `-${s.locants.join(",")}-`;
+      if (style === "older" && !front && !node.poly && !node.hetero && !node.assembly) front = `${s.locants.join(",")}-`;
+      else text += `-${s.locants.map(locantText).join(",")}-`;
     }
     text += word;
     stem = false;
@@ -168,7 +185,7 @@ function shownLocants(node: NameNode): { prefix: boolean; unsaturation: boolean;
   const n = node.atoms.length;
   const none = { prefix: false, unsaturation: false, suffix: false };
   if (n === 1) return none; // chloromethane, methanol
-  if (node.poly || node.hetero) return { prefix: true, unsaturation: true, suffix: true }; // the positions of these rings differ
+  if (node.poly || node.hetero || node.assembly) return { prefix: true, unsaturation: true, suffix: true }; // the positions of these rings differ
   const suffix = node.suffix?.locants.length ?? 0;
   const onCarbon = node.prefixes.filter((p) => p.locant > 0).length;
   // every position carries the same group: hexachloroethane, tetrachloroethene, hexachlorobenzene

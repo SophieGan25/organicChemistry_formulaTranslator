@@ -13,7 +13,8 @@ const flat = (smiles: string) => c(smiles.replace(/[/\\]/g, ""));
 const read = (name: string) => readName(rdkit, name)?.smiles ?? [];
 
 describe("readName", () => {
-  it("reads every reference name back as its structure: English, German, both styles", () => {
+  // about 1,150 names: past the 5 s default when the whole suite runs in parallel
+  it("reads every reference name back as its structure: English, German, both styles", { timeout: 30_000 }, () => {
     const wrong: string[] = [];
     for (const [smiles, ...names] of REFERENCE)
       for (const name of names) {
@@ -50,6 +51,12 @@ describe("readName", () => {
     ["hexachlorobenzene", ["Clc1c(Cl)c(Cl)c(Cl)c(Cl)c1Cl"]],
     ["cyclohexa-1,3-diene", ["C1=CC=CCC1"]],
     ["pentane-2,4-diol", ["CC(O)CC(C)O"]],
+    ["biphenyl", ["c1ccccc1-c1ccccc1"]],
+    ["4,4'-dichlorobiphenyl", ["Clc1ccc(cc1)-c1ccc(Cl)cc1"]],
+    ["biphenyl-4-ol", ["Oc1ccc(cc1)-c1ccccc1"]],
+    ["[1,1'-Biphenyl]-4,4'-diol", ["Oc1ccc(cc1)-c1ccc(O)cc1"]],
+    ["bi(cyclohexane)", ["C1CCCCC1C1CCCCC1"]],
+    ["7-chlorobiphenyl", []],
   ])("%s", (name, smiles) => expect(read(name).sort()).toEqual(smiles.map(c).sort()));
 
   it("gives both forms for a name without E or Z, and one form for a name with it", () => {

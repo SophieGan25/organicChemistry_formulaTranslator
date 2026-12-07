@@ -280,4 +280,15 @@ export const REFERENCE: [smiles: string, en: string, de: string, olderEn: string
   ["C1CC(O1)C1CC1","2-cyclopropyloxetane","2-Cyclopropyloxetan","2-cyclopropyloxetane","2-Cyclopropyloxetan"],
   ["CCc1ccco1","2-ethylfuran","2-Ethylfuran","2-ethylfuran","2-Ethylfuran"],
   ["C1CCOC1C","2-methyloxolane","2-Methyloxolan","2-methyloxolane","2-Methyloxolan"],
+  // ring assemblies: two equal rings joined by one bond; primed locants on the second ring
+  ["c1ccccc1-c1ccccc1","1,1′-biphenyl","1,1′-Biphenyl","1,1′-biphenyl","1,1′-Biphenyl"],
+  ["Clc1ccc(cc1)-c1ccc(Cl)cc1","4,4′-dichloro-1,1′-biphenyl","4,4′-Dichlor-1,1′-biphenyl","4,4′-dichloro-1,1′-biphenyl","4,4′-Dichlor-1,1′-biphenyl"],
+  ["Clc1ccccc1-c1cccc(C)c1","2-chloro-3′-methyl-1,1′-biphenyl","2-Chlor-3′-methyl-1,1′-biphenyl","2-chloro-3′-methyl-1,1′-biphenyl","2-Chlor-3′-methyl-1,1′-biphenyl"],
+  ["Oc1ccc(cc1)-c1ccccc1","[1,1′-biphenyl]-4-ol","[1,1′-Biphenyl]-4-ol","[1,1′-biphenyl]-4-ol","[1,1′-Biphenyl]-4-ol"],
+  ["Oc1ccc(cc1)-c1ccc(Cl)cc1","4′-chloro[1,1′-biphenyl]-4-ol","4′-Chlor[1,1′-biphenyl]-4-ol","4′-chloro[1,1′-biphenyl]-4-ol","4′-Chlor[1,1′-biphenyl]-4-ol"],
+  ["OC(=O)c1ccc(cc1)-c1ccccc1","[1,1′-biphenyl]-4-carboxylic acid","[1,1′-Biphenyl]-4-carbonsäure","[1,1′-biphenyl]-4-carboxylic acid","[1,1′-Biphenyl]-4-carbonsäure"],
+  ["Oc1ccc(cc1)-c1ccc(O)cc1","[1,1′-biphenyl]-4,4′-diol","[1,1′-Biphenyl]-4,4′-diol","[1,1′-biphenyl]-4,4′-diol","[1,1′-Biphenyl]-4,4′-diol"],
+  ["COC(=O)c1ccc(cc1)-c1ccccc1","methyl [1,1′-biphenyl]-4-carboxylate","Methyl-[1,1′-biphenyl]-4-carboxylat","methyl [1,1′-biphenyl]-4-carboxylate","Methyl-[1,1′-biphenyl]-4-carboxylat"],
+  ["C1CCCCC1C1CCCCC1","1,1′-bi(cyclohexane)","1,1′-Bi(cyclohexan)","1,1′-bi(cyclohexane)","1,1′-Bi(cyclohexan)"],
+  ["CC1CCC(CC1)C1CCCCC1","4-methyl-1,1′-bi(cyclohexane)","4-Methyl-1,1′-bi(cyclohexan)","4-methyl-1,1′-bi(cyclohexane)","4-Methyl-1,1′-bi(cyclohexan)"],
 ];

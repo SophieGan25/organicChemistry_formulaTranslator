@@ -378,7 +378,7 @@ Common names that are not used for output (`toluene`, `isobutane` …) stay vali
 | Amines | methanamine `CN` | **Built**, with "amino" and N-locants. Not built: a substituted amino group as a prefix (methylamino), and N-groups on a diamine |
 | Double bond between the parent and a side group | methylidenecyclohexane `C=C1CCCCC1` | **Built.** Not built: E/Z at such a double bond |
 | E/Z inside a side group | [(1E)-prop-1-enyl]benzene `C/C=C/c1ccccc1` | **Built** |
-| Two equal rings bonded to each other | biphenyl `c1ccccc1-c1ccccc1` | **Not built** |
+| Two equal rings bonded to each other | 1,1′-biphenyl `c1ccccc1-c1ccccc1`, 1,1′-bi(cyclohexane) | **Built** for two equal benzene rings or two equal saturated rings, with primed locants (4,4′-dichloro-1,1′-biphenyl) and, on biphenyl, a principal group in brackets ([1,1′-biphenyl]-4-ol). Not built: three or more rings (terphenyl), rings with a double bond, a principal group on bi(cycloalkanes), another ring next to the assembly, an assembly as a side group (biphenyl-4-yl) |
 | Fused, bridged and spiro rings | naphthalene `c1ccc2ccccc2c1`, spiro[2.2]pentane `C1CC12CC2` | **Built** for two rings: bicyclo, spiro, naphthalene. Not built: three or more rings, a benzene ring fused to another ring (indane, tetralin), a double bond between two bridgeheads, a two-ring system as a side group |
 | Rings with atoms other than carbon | oxirane `C1CO1`, pyridine `c1ccncc1` | **Built** for 20 single rings with O or N, saturated or aromatic. Not built: rings with one double bond (dihydrofuran), sulfur, such a ring as a side group or fused to another ring |
 | Chains and rings above 20 carbons | henicosane | **Built** up to 99 carbons |
@@ -519,7 +519,7 @@ chem-formula-translator/
 | **2. Core UI** (2–3 wk) | **Done.** Smart input box with detection, safe corrections and "Did you mean …?". Condensed parser. All formats in one result card. Isomer list. Explanation tabs with highlighting. Chain and substituent colouring. i18n (EN + DE keys) |
 | **3. Builder + analysis + aromatics** (2–3 wk) | **Done.** Structure Builder with disabled invalid options. Analysis card. Benzene derivatives in the namer |
 | **4. Export + polish** (1–2 wk) | **Done** (see §13 for what differs from the plan). PNG, SVG and print layout. "General steps only" toggle, step-by-step reveal and "Try it first" mode, accessibility pass, CI, deploy to the static host |
-| **5. More compound classes** (last) | **Done, except ring assemblies** (see the table in §6). The classes the namer declines today (§6, "Later"), one at a time: ethers, aldehydes and ketones, carboxylic acids and esters, amines, "ylidene" side groups and E/Z in side groups, ring assemblies, fused, bridged and spiro rings, heterocycles, chains above 20 carbons |
+| **5. More compound classes** (last) | **Done** for the cases in the table in §6. The classes the namer declines today (§6, "Later"), one at a time: ethers, aldehydes and ketones, carboxylic acids and esters, amines, "ylidene" side groups and E/Z in side groups, ring assemblies, fused, bridged and spiro rings, heterocycles, chains above 20 carbons |
 
 ---
 
@@ -590,8 +590,11 @@ This section lists what the app does today where the text above leaves a choice 
 - Every class of phase 5 is read by the name parser too, in English and German and in both name styles. The reference table has 275 compounds, each with four names. OPSIN reads every English name back, and the cross-check names every isomer of 81 formulas (more than 4000 names).
 - The Structure Builder still offers the 15 groups of version 1. The new classes are reached by typing.
 
+**Ring assemblies (2026-12-07)**
+- Two equal rings joined by one single bond are named as ring assemblies: 1,1′-biphenyl, 1,1′-bi(cyclohexane). A primed locant is stored as the number plus 0.5, so 2 < 2′ < 3 falls out of the lowest-locant comparison. Names are written with the prime sign ′; the parser reads ′ and the apostrophe '. The numbered drawing labels the second ring 1′ … 6′ with an apostrophe, because RDKit's atom labels drop the prime sign.
+- The cases the table in §6 lists as not built are declined with the reason "ring-assembly". A side group that would be (4-phenylphenyl) is declined too: its name is biphenyl-4-yl.
+
 **Not built**
-- Ring assemblies (biphenyl and the like, §6).
 - Playwright end-to-end tests and axe checks in CI (§9). The flows were checked by hand in Chromium at four widths.
 - The "simple / detailed" toggle of §11.
 - A reference set as one CSV file (§9): the reference compounds are in `src/chem/naming/reference.ts`, and the OPSIN cross-check names every isomer of 43 formulas.

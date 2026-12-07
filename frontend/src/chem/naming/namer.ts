@@ -33,6 +33,8 @@ export interface NameNode {
   poly?: Poly;
   /** a ring with oxygen or nitrogen; `atoms` holds every ring atom, carbon or not */
   hetero?: HeteroRing;
+  /** two equal rings joined by one bond (biphenyl): `atoms` holds the first ring, then the second, each from the joining atom */
+  assembly?: boolean;
   /** a benzene ring, naphthalene, or an aromatic ring with oxygen or nitrogen */
   aromatic: boolean;
   /** true for a side group: attached through atoms[0] (locant 1), name ends in -yl */
@@ -54,7 +56,7 @@ export interface NameNode {
 }
 
 export interface Prefix {
-  /** 0: the group is on the nitrogen of the amine (N-methyl) */
+  /** 0: the group is on the nitrogen of the amine (N-methyl). A primed locant of a ring assembly (4′) is stored as 4.5, so it sorts between 4 and 5 */
   locant: number;
   /** every atom of this side group */
   atoms: number[];
@@ -66,7 +68,7 @@ export interface Prefix {
 
 export type Step =
   | { id: "principal-group"; kind: SuffixKind; locants: number[] }
-  | { id: "parent"; kind: "chain" | "ring"; aromatic: boolean; atoms: number[]; choices: number; poly?: Poly; hetero?: HeteroRing }
+  | { id: "parent"; kind: "chain" | "ring"; aromatic: boolean; atoms: number[]; choices: number; poly?: Poly; hetero?: HeteroRing; assembly?: boolean }
   | { id: "numbering"; atoms: number[] }
   | { id: "multiple-bonds"; double: number[]; triple: number[] }
   | { id: "substituents"; items: Prefix[] }
@@ -123,7 +125,8 @@ interface Candidate {
   aromatic: boolean;
   poly?: Poly;
   hetero?: HeteroRing;
-  /** every allowed numbering of a two-ring system or of a ring with oxygen or nitrogen */
+  assembly?: boolean;
+  /** every allowed numbering of a two-ring system, a ring with oxygen or nitrogen, or a ring assembly */
   numberings?: number[][];
 }
 interface Branch {
@@ -322,7 +325,7 @@ function build(g: Graph): NamingResult {
       f.double.sort((x, y) => x - y);
       f.triple.sort((x, y) => x - y);
     }
-    for (let i = 0; i < (c.ring ? len : len - 1) && !c.poly && !c.hetero; i++) {
+    for (let i = 0; i < (c.ring ? len : len - 1) && !c.poly && !c.hetero && !c.assembly; i++) {
       const bond = bondOf(c.atoms[i], c.atoms[(i + 1) % len]);
       if (c.aromatic) continue;
       if (bond.order === 2) f.double.push(i + 1);
@@ -330,7 +333,7 @@ function build(g: Graph): NamingResult {
       if (bond.ez) f.stereo.push({ locant: i + 1, ez: bond.ez });
     }
     c.atoms.forEach((a, i) => {
-      const locant = i + 1;
+      const locant = c.assembly && i >= len / 2 ? i - len / 2 + 1.5 : i + 1; // 1′ … 6′ on the second ring
       // this carbon is the group itself: the end of a chain that is –COOH, –COOR or –CHO, or a C=O inside the parent
       const end = !c.ring && (i === 0 || i === len - 1) && isGroupCarbon(a) && !!kind;
       const named = end || (kind === "one" && carbonyl[a] === "ketone");
@@ -422,6 +425,7 @@ function build(g: Graph): NamingResult {
       kind: win.c.ring ? "ring" : "chain",
       ...(win.c.poly ? { poly: win.c.poly } : {}),
       ...(win.c.hetero ? { hetero: win.c.hetero } : {}),
+      ...(win.c.assembly ? { assembly: true } : {}),
       aromatic: win.c.aromatic,
       group,
       atoms: win.c.atoms,
@@ -439,9 +443,42 @@ function build(g: Graph): NamingResult {
     // a two-ring system or a ring with oxygen or nitrogen keeps its own numbering, so as a side group it is not bound through carbon 1
     if (polyOf[atom]) fail(systems.some((s) => s.hetero && s.atoms.includes(atom)) ? "heterocycle" : "polycyclic");
     const ring = ringOf[atom];
-    if (ring) return choose(ringNumberings(ring, isAromatic(ring), [atom]), true, from);
+    if (ring) {
+      const node = choose(ringNumberings(ring, isAromatic(ring), [atom]), true, from);
+      if (carriesEqualRing(node)) fail("ring-assembly"); // (4-phenylphenyl) would be biphenyl-4-yl
+      return node;
+    }
     return choose(bestBy(pathsFrom(atom, from), chainKey).map((atoms) => ({ atoms, ring: false, aromatic: false })), true, from);
   };
+
+  /** a ring with an equal ring as a side group: biphenyl and its like have ring-assembly names */
+  const carriesEqualRing = (node: NameNode) => {
+    const size = node.assembly ? node.atoms.length / 2 : node.atoms.length;
+    return node.kind === "ring" && node.prefixes.some((p) => !p.link && p.node?.kind === "ring" && p.node.atoms.length === size && p.node.aromatic === node.aromatic);
+  };
+
+  // Two equal rings joined by one single bond: 1,1′-biphenyl, 1,1′-bi(cyclohexane). Each ring is numbered from
+  // its joining atom; either ring can be the unprimed one. Rings with a double bond are not covered.
+  const assemblies: Candidate[] = [];
+  rings.forEach((a, i) =>
+    rings.slice(i + 1).forEach((b) => {
+      const links = g.bonds.filter((x) => (a.includes(x.a) && b.includes(x.b)) || (a.includes(x.b) && b.includes(x.a)));
+      if (a.length !== b.length || links.length !== 1 || links[0].order !== 1 || isAromatic(a) !== isAromatic(b)) return;
+      if (!isAromatic(a) && [a, b].some((r) => r.some((x, k) => bondOf(x, r[(k + 1) % r.length]).order > 1))) return;
+      const [x, y] = a.includes(links[0].a) ? [links[0].a, links[0].b] : [links[0].b, links[0].a];
+      const halves = (r: number[], start: number) => ringNumberings(r, false, [start]).map((c) => c.atoms);
+      const numberings = [
+        ...halves(a, x).flatMap((p) => halves(b, y).map((q) => [...p, ...q])),
+        ...halves(b, y).flatMap((p) => halves(a, x).map((q) => [...p, ...q])),
+      ];
+      assemblies.push({ atoms: [...a, ...b], ring: true, aromatic: isAromatic(a), assembly: true, numberings });
+    }),
+  );
+  // next to a ring assembly, another ring or ring system raises seniority questions the namer does not answer
+  if (assemblies.length && (systems.length || rings.length > 2)) {
+    const inAssembly = new Set(assemblies.flatMap((c) => c.atoms));
+    if (systems.length || rings.some((r) => !inAssembly.has(r[0]))) fail("ring-assembly");
+  }
 
   // ---- the parent -------------------------------------------------------------------------
   /** how many principal groups a candidate can show in its ending */
@@ -453,7 +490,7 @@ function build(g: Graph): NamingResult {
     if (c.ring) return c.atoms.reduce((sum, a) => sum + nb[a].filter((x) => !c.atoms.includes(x.atom) && isGroupCarbon(x.atom)).length, 0);
     return [...new Set([c.atoms[0], c.atoms[c.atoms.length - 1]])].filter(isGroupCarbon).length;
   };
-  const ringSets: Candidate[] = [...systems, ...rings.map((atoms) => ({ atoms, ring: true, aromatic: isAromatic(atoms) }))];
+  const ringSets: Candidate[] = [...systems, ...assemblies, ...rings.map((atoms) => ({ atoms, ring: true, aromatic: isAromatic(atoms) }))];
   const chainSets: Candidate[] = g.atoms
     .map((_, i) => i)
     .filter((a) => acyclicC(a) && nb[a].filter((x) => acyclicC(x.atom)).length <= 1) // chain ends
@@ -463,7 +500,7 @@ function build(g: Graph): NamingResult {
   const parentKey = (c: Candidate) => {
     if (!c.ring) return [-principalOn(c), 1, ...chainKey(c.atoms)];
     if (c.hetero) return [-principalOn(c), -2, -c.atoms.length, 0, 0];
-    if (c.poly) return [-principalOn(c), -1, -c.atoms.length, 0, 0];
+    if (c.poly || c.assembly) return [-principalOn(c), -1, -c.atoms.length, 0, 0];
     const multiple = c.aromatic ? 3 : c.atoms.filter((a, i) => bondOf(a, c.atoms[(i + 1) % c.atoms.length]).order > 1).length;
     return [-principalOn(c), 0, -c.atoms.length, -multiple, 0];
   };
@@ -473,9 +510,10 @@ function build(g: Graph): NamingResult {
     false,
     -1,
   );
-  // two equal rings bonded to each other (biphenyl, bicyclohexyl) need ring-assembly names
-  if (name.kind === "ring" && name.prefixes.some((p) => !p.link && p.node?.kind === "ring" && p.node.atoms.length === name.atoms.length && p.node.aromatic === name.aromatic))
-    fail("ring-assembly");
+  // three equal rings in a row (terphenyl), or a ring with an equal ring that is not an assembly (two cyclohexenes)
+  if (carriesEqualRing(name)) fail("ring-assembly");
+  // [1,1′-bi(cyclohexan)]-4-ol: the form of such a name is not settled here
+  if (name.assembly && !name.aromatic && name.suffix) fail("ring-assembly");
 
   if (principal === "ester") {
     // the group on the oxygen is the first word of the name: ethyl ethanoate
@@ -491,7 +529,7 @@ function build(g: Graph): NamingResult {
 function recordSteps(name: NameNode, choices: number): Step[] {
   const steps: Step[] = [];
   if (name.suffix) steps.push({ id: "principal-group", kind: name.suffix.kind, locants: name.suffix.locants });
-  steps.push({ id: "parent", kind: name.kind, aromatic: name.aromatic, atoms: name.atoms, choices, ...(name.poly ? { poly: name.poly } : {}), ...(name.hetero ? { hetero: name.hetero } : {}) });
+  steps.push({ id: "parent", kind: name.kind, aromatic: name.aromatic, atoms: name.atoms, choices, ...(name.poly ? { poly: name.poly } : {}), ...(name.hetero ? { hetero: name.hetero } : {}), ...(name.assembly ? { assembly: true } : {}) });
   if (name.suffix || name.double.length || name.triple.length || name.prefixes.length) steps.push({ id: "numbering", atoms: name.atoms });
   if (name.double.length || name.triple.length) steps.push({ id: "multiple-bonds", double: name.double, triple: name.triple });
   if (name.prefixes.length) {

@@ -5,7 +5,7 @@ import type { MainModule as RDKitModule } from "@rdkit/rdkit";
 import { structureSvg } from "../chem/draw";
 import { explain, fromNameSteps, TABS, type ExplainStep, type Subject, type Tab } from "../chem/explain/explain";
 import { EXPLAIN } from "../chem/explain/texts";
-import { renderName, type NameStyle, type Segment } from "../chem/names/render";
+import { atomLocants, renderName, type NameStyle, type Segment } from "../chem/names/render";
 import type { Lang } from "../chem/names/tables";
 import { TEXT } from "../text";
 import { BUTTON, CHIP } from "./ui";
@@ -64,8 +64,7 @@ export function Explanation({ rdkit, smiles, subject, lang, style, tryFirst, onT
       structureSvg(rdkit, smiles, marks, 380, 260, {
         displayed: tab === "molecular" || tab === "displayed",
         focus: step?.atoms ?? [],
-        // naphthalene: the shared atoms 4a and 8a come last and get no number
-        locants: step?.locants && subject.name ? (subject.name.poly?.kind === "naphthalene" ? subject.name.atoms.slice(0, 8) : subject.name.atoms) : undefined,
+        locants: step?.locants && subject.name ? atomLocants(subject.name) : undefined,
       }),
     [rdkit, smiles, marks, tab, step, subject.name],
   );

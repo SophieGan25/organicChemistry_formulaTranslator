@@ -116,6 +116,13 @@ const en = {
       ask: "How many carbon atoms does naphthalene have?",
       numbering: "Naphthalene has a fixed numbering: 1 to 4 around one ring and 5 to 8 around the other, each starting next to a shared atom. The two shared atoms are 4a and 8a; they carry no groups. Among the four ways this allows, the lowest numbers go first to the principal group, then to the side groups.",
     },
+    assembly: {
+      title: "Find the parent ring assembly",
+      rule: "Two equal rings joined by a single bond form a ring assembly. Its name is “bi” and the name of the ring, with the locants of the two joined atoms: 1,1′-biphenyl for two benzene rings, 1,1′-bi(cyclohexane) for two cyclohexane rings.",
+      example: (name: string) => `This compound has two equal rings joined by one bond. The parent is ${name}.`,
+      ask: "How many carbon atoms does the ring assembly have in all?",
+      numbering: "Each ring is numbered from the atom that joins it to the other ring: 1, 2, 3 … in one ring and 1′, 2′, 3′ … (“one prime”, “two prime”) in the other. The lowest numbers go first to the principal group, then to the side groups. A number without a prime is lower than the same number with one: 2 < 2′ < 3.",
+    },
     hetero: {
       title: "Find the parent ring",
       rule: "A ring that contains an atom other than carbon is a heterocycle. Common heterocycles have names of their own, for example oxirane, oxolane, piperidine, pyridine and furan. A heterocycle is the parent rather than a ring of carbon atoms only.",
@@ -223,6 +230,7 @@ const en = {
       rule: "Join the carbon atoms first. A carbon atom forms 4 bonds and a hydrogen atom forms 1 bond, so hydrogen atoms can only sit at the outside.",
       chain: (n: number, locants: string) => `Here: a chain of ${n} carbon atom${s(n)}` + (locants ? `, with side groups on C${locants}.` : "."),
       ring: (n: number, locants: string) => `Here: a ring of ${n} carbon atoms` + (locants ? `, with side groups on C${locants}.` : "."),
+      assembly: (n: number, locants: string) => `Here: two rings of ${n} carbon atoms each, joined by one bond` + (locants ? `, with side groups on C${locants}.` : "."),
       plain: (n: number) => `Here: ${n} carbon atom${s(n)}, joined as the drawing shows.`,
     },
     others: {
@@ -301,6 +309,7 @@ const en = {
       chain: (n: number) => `Here: ${n} carbon atom${s(n)} in a chain.`,
       ring: (n: number) => `Here: ${n} carbon atoms in a ring.`,
       rings: (n: number) => `Here: ${n} carbon atoms in two rings that share atoms.`,
+      assembly: (n: number) => `Here: two rings of ${n} carbon atoms each, joined by one bond.`,
       benzene: "Here: a benzene ring, which has 6 carbon atoms.",
     },
     bonds: {
@@ -308,6 +317,7 @@ const en = {
       rule: "The locant in front of -ene or -yne is the carbon atom at which the bond starts. Without such an ending, all bonds between the carbon atoms are single bonds.",
       none: "Here: no double or triple bonds to place.",
       benzene: "Here: the three double bonds of the benzene ring.",
+      biphenyl: "Here: the three double bonds of each benzene ring.",
     },
     groups: {
       title: "Attach the groups",
@@ -434,6 +444,13 @@ const de: typeof en = {
       ask: "Wie viele Kohlenstoffatome hat Naphthalin?",
       numbering: "Naphthalin hat eine feste Nummerierung: 1 bis 4 um den einen Ring und 5 bis 8 um den anderen, jeweils beginnend neben einem gemeinsamen Atom. Die beiden gemeinsamen Atome heißen 4a und 8a; sie tragen keine Gruppen. Unter den vier Möglichkeiten gehen die kleinsten Zahlen zuerst an die Hauptgruppe, dann an die Seitengruppen.",
     },
+    assembly: {
+      title: "Die Ringsequenz finden",
+      rule: "Zwei gleiche Ringe, die durch eine Einfachbindung verbunden sind, bilden eine Ringsequenz. Ihr Name ist „Bi“ und der Name des Rings, mit den Lokanten der beiden verbundenen Atome: 1,1′-Biphenyl für zwei Benzolringe, 1,1′-Bi(cyclohexan) für zwei Cyclohexanringe.",
+      example: (name) => `Diese Verbindung hat zwei gleiche Ringe, die durch eine Bindung verbunden sind. Der Stamm ist ${name}.`,
+      ask: "Wie viele Kohlenstoffatome hat die Ringsequenz zusammen?",
+      numbering: "Jeder Ring wird von dem Atom aus nummeriert, das ihn mit dem anderen Ring verbindet: 1, 2, 3 … im einen Ring und 1′, 2′, 3′ … („eins Strich“, „zwei Strich“) im anderen. Die kleinsten Zahlen gehen zuerst an die Hauptgruppe, dann an die Seitengruppen. Eine Zahl ohne Strich ist kleiner als dieselbe Zahl mit Strich: 2 < 2′ < 3.",
+    },
     hetero: {
       title: "Den Hauptring finden",
       rule: "Ein Ring, der ein anderes Atom als Kohlenstoff enthält, ist ein Heterocyclus. Häufige Heterocyclen haben eigene Namen, zum Beispiel Oxiran, Oxolan, Piperidin, Pyridin und Furan. Ein Heterocyclus ist eher der Stamm als ein Ring nur aus Kohlenstoffatomen.",
@@ -540,6 +557,7 @@ const de: typeof en = {
       rule: "Verbinde zuerst die Kohlenstoffatome. Ein Kohlenstoffatom bildet 4 Bindungen und ein Wasserstoffatom 1 Bindung. Wasserstoffatome sitzen deshalb immer außen.",
       chain: (n, locants) => `Hier: eine Kette aus ${n} Kohlenstoffatom${n === 1 ? "" : "en"}` + (locants ? `, mit Seitengruppen an C${locants}.` : "."),
       ring: (n, locants) => `Hier: ein Ring aus ${n} Kohlenstoffatomen` + (locants ? `, mit Seitengruppen an C${locants}.` : "."),
+      assembly: (n, locants) => `Hier: zwei Ringe aus je ${n} Kohlenstoffatomen, durch eine Bindung verbunden` + (locants ? `, mit Seitengruppen an C${locants}.` : "."),
       plain: (n) => `Hier: ${n} Kohlenstoffatom${n === 1 ? "" : "e"}, verbunden wie in der Zeichnung.`,
     },
     others: {
@@ -618,6 +636,7 @@ const de: typeof en = {
       chain: (n) => `Hier: ${n} Kohlenstoffatom${n === 1 ? "" : "e"} in einer Kette.`,
       ring: (n) => `Hier: ${n} Kohlenstoffatome in einem Ring.`,
       rings: (n) => `Hier: ${n} Kohlenstoffatome in zwei Ringen mit gemeinsamen Atomen.`,
+      assembly: (n) => `Hier: zwei Ringe aus je ${n} Kohlenstoffatomen, durch eine Bindung verbunden.`,
       benzene: "Hier: ein Benzolring, der 6 Kohlenstoffatome hat.",
     },
     bonds: {
@@ -625,6 +644,7 @@ const de: typeof en = {
       rule: "Der Lokant vor -en oder -in ist das Kohlenstoffatom, an dem die Bindung beginnt. Ohne eine solche Endung sind alle Bindungen zwischen den Kohlenstoffatomen Einfachbindungen.",
       none: "Hier: keine Doppel- oder Dreifachbindungen.",
       benzene: "Hier: die drei Doppelbindungen des Benzolrings.",
+      biphenyl: "Hier: die drei Doppelbindungen jedes Benzolrings.",
     },
     groups: {
       title: "Die Gruppen anhängen",

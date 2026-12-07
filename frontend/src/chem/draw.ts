@@ -17,12 +17,12 @@ const PALETTE = Object.fromEntries([-1, 0, 1, 6, 7, 8, 9, 17, 35, 53].map((z) =>
  * The atom numbers in the segments are those of the molecule RDKit builds from `smiles`.
  * `displayed`: draw the displayed formula (§3), with every atom and every bond; the default is the skeletal formula.
  * `focus`: only these atoms are marked (the step being explained, §4.5); the default is every atom.
- * `locants`: atoms in numbering order; each is drawn as its number (1, 2, 3 …).
+ * `locants`: atoms with the locant each is drawn as (1, 2, 3 …, 1′ in a ring assembly).
  */
 export interface DrawOptions {
   displayed?: boolean;
   focus?: number[];
-  locants?: number[];
+  locants?: [atom: number, locant: string][];
 }
 
 export function structureSvg(
@@ -53,7 +53,7 @@ export function structureSvg(
     };
     // RDKit writes no letter for a carbon in a chain; a displayed formula shows every C (z is left out for carbon)
     if (displayed) details.atomLabels = Object.fromEntries(m.atoms.flatMap((a, i) => (a.z === undefined ? [[i, "C"]] : [])));
-    if (locants) details.atomLabels = { ...(details.atomLabels as object), ...Object.fromEntries(locants.map((a, i) => [a, displayed ? `C<sub>${i + 1}</sub>` : String(i + 1)])) };
+    if (locants) details.atomLabels = { ...(details.atomLabels as object), ...Object.fromEntries(locants.map(([a, l]) => [a, displayed ? `C<sub>${l}</sub>` : l])) };
     if (segments) {
       // atoms no segment lists (the O of an -ol) belong to the parent part of the name
       const roles: Role[] = m.atoms.map(() => "parent");

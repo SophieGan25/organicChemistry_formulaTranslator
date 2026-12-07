@@ -3,7 +3,7 @@
 import type { Analysis } from "../analysis/analyse";
 import type { Piece } from "../condensed";
 import { neighbours, type Graph } from "../graph";
-import { locantText, nameText, parentStem, prefixName, renderName, type NameStyle } from "../names/render";
+import { atomAt, locantText, nameText, parentStem, prefixName, renderName, type NameStyle } from "../names/render";
 import { COMPLEX_MULTIPLIERS, MULTIPLIERS, SIMPLE_PREFIX, STEMS, WORDS, type Lang } from "../names/tables";
 import type { NameNode, Prefix, Step, SuffixKind } from "../naming/namer";
 import { EXPLAIN } from "./texts";
@@ -72,7 +72,7 @@ export function explain(tab: Tab, s: Subject, lang: Lang, style: NameStyle): Exp
   const hetero = all.filter((i) => g.atoms[i].el !== "C");
   const bondsOf = (order: number) => g.bonds.filter((b) => b.order === order && !(g.aromaticAtoms.has(b.a) && g.aromaticAtoms.has(b.b))).length;
   const others = [...a.counts].filter(([el]) => el !== "C" && el !== "H").map(([el, n]) => `${n} ${el}`).join(", ") || t.none;
-  const sideLocants = name ? [...new Set(name.prefixes.map((p) => p.locant))].sort((x, y) => x - y).join(",") : "";
+  const sideLocants = name ? [...new Set(name.prefixes.map((p) => p.locant))].sort((x, y) => x - y).map(locantText).join(",") : "";
 
   switch (tab) {
     case "name":
@@ -101,7 +101,7 @@ export function explain(tab: Tab, s: Subject, lang: Lang, style: NameStyle): Exp
     }
     case "displayed": {
       const b = t.displayed.backbone;
-      const backbone = !name ? b.plain(a.carbons) : name.kind === "ring" ? b.ring(name.atoms.length, sideLocants) : b.chain(name.atoms.length, sideLocants);
+      const backbone = !name ? b.plain(a.carbons) : name.assembly ? b.assembly(name.atoms.length / 2, sideLocants) : name.kind === "ring" ? b.ring(name.atoms.length, sideLocants) : b.chain(name.atoms.length, sideLocants);
       return [
         { id: "counts", ...t.displayed.counts, example: t.displayed.counts.example(a.formula, counts), atoms: [] },
         { id: "backbone", title: b.title, rule: b.rule, example: backbone, atoms: carbons },
@@ -158,13 +158,14 @@ function nameSteps(s: Subject, lang: Lang, style: NameStyle): ExplainStep[] {
           ...base,
           title: t.principal.title,
           rule: t.principal.rule,
-          example: t.principal.example(step.locants.length, t.principal.groups[step.kind][step.locants.length === 1 ? 0 : 1], ends.suffix, step.locants.join(",")),
+          example: t.principal.example(step.locants.length, t.principal.groups[step.kind][step.locants.length === 1 ? 0 : 1], ends.suffix, step.locants.map(locantText).join(",")),
           atoms: suffixAtoms(g, name),
           question: ask(t.principal.ask, `-${w[step.kind]}`, suffixes),
         };
       case "parent": {
         const sizes = [n - 1, n + 1, analysis.carbons, n + 2].filter((x) => x > 0);
         if (step.hetero) return { ...base, title: t.hetero.title, rule: t.hetero.rule, example: t.hetero.example(cap(step.hetero[lang])), atoms: step.atoms, question: ask(t.hetero.ask, n, [n - 1, n + 1, n + 2]) };
+        if (step.assembly) return { ...base, ref: "P-28", title: t.assembly.title, rule: t.assembly.rule, example: t.assembly.example(cap(parentStem(name, lang))), atoms: step.atoms, question: ask(t.assembly.ask, n, [n / 2, n + 1, n + 2]) };
         if (step.poly) {
           const p = t[step.poly.kind];
           const example = step.poly.kind === "naphthalene" ? t.naphthalene.example : t[step.poly.kind].example(step.poly.sizes, n, cap(parentStem(name, lang)));
@@ -187,11 +188,11 @@ function nameSteps(s: Subject, lang: Lang, style: NameStyle): ExplainStep[] {
         return {
           ...base,
           title: t.numbering.title(name.kind === "ring"),
-          rule: name.hetero ? t.hetero.numbering : name.poly ? t[name.poly.kind].numbering : t.numbering.rule,
-          example: t.numbering.example(present.map((k) => `${t.numbering.labels[k]}: ${features[k].join(",")}`)),
+          rule: name.hetero ? t.hetero.numbering : name.assembly ? t.assembly.numbering : name.poly ? t[name.poly.kind].numbering : t.numbering.rule,
+          example: t.numbering.example(present.map((k) => `${t.numbering.labels[k]}: ${features[k].map(locantText).join(",")}`)),
           atoms: step.atoms,
           locants: true,
-          question: ask(t.numbering.ask[first], features[first][0], [1, 2, 3, 4]),
+          question: ask(t.numbering.ask[first], locantText(features[first][0]), [1, 2, 3, 4]),
         };
       }
       case "multiple-bonds":
@@ -280,7 +281,9 @@ export function fromNameSteps(s: Subject, lang: Lang, style: NameStyle): Explain
   const parts = [...segments.filter((x) => x.role === "substituent" || !x.atoms.length).map((x) => x.text), ...cut];
   const ends = bondEndings(name, lang);
   const bonds = name.aromatic
-    ? t.bonds.benzene
+    ? name.assembly
+      ? t.bonds.biphenyl
+      : t.bonds.benzene
     : [
         name.double.length ? names.multiple.double(name.double.length, name.double.join(","), ends.double) : "",
         name.triple.length ? names.multiple.triple(name.triple.length, name.triple.join(","), ends.triple) : "",
@@ -289,12 +292,12 @@ export function fromNameSteps(s: Subject, lang: Lang, style: NameStyle): Explain
         .join(" ") || t.bonds.none;
   const groups = [
     ...name.prefixes.map((p) => names.groups.item(cap(prefixName(p, lang, style)), locantText(p.locant))),
-    ...(name.suffix?.locants ?? []).map((l) => names.groups.item(names.principal.groups[name.suffix!.kind][0], String(l))),
+    ...(name.suffix?.locants ?? []).map((l) => names.groups.item(names.principal.groups[name.suffix!.kind][0], locantText(l))),
   ];
   const p = t.parent;
   return [
     { id: "split", ...t.split, example: t.split.example(parts.join(" | ")), atoms: [] },
-    { id: "parent", title: p.title, rule: p.rule, example: name.poly ? p.rings(n) : name.hetero ? EXPLAIN[lang].name.hetero.example(cap(name.hetero[lang])) : name.aromatic ? p.benzene : name.kind === "ring" ? p.ring(n) : p.chain(n), atoms: name.atoms, locants: true },
+    { id: "parent", title: p.title, rule: p.rule, example: name.assembly ? p.assembly(n / 2) : name.poly ? p.rings(n) : name.hetero ? EXPLAIN[lang].name.hetero.example(cap(name.hetero[lang])) : name.aromatic ? p.benzene : name.kind === "ring" ? p.ring(n) : p.chain(n), atoms: name.atoms, locants: true },
     { id: "bonds", title: t.bonds.title, rule: t.bonds.rule, example: bonds, atoms: [...name.double, ...name.triple].flatMap((l) => [name.atoms[l - 1], name.atoms[l % n]]) },
     { id: "groups", title: t.groups.title, rule: t.groups.rule, example: t.groups.example(groups.join("; ")), atoms: [...name.prefixes.flatMap((x) => x.atoms), ...suffixAtoms(g, name)] },
     { id: "hydrogens", ...t.hydrogens, example: t.hydrogens.example(analysis.formula), atoms: g.atoms.map((_, i) => i) },
@@ -319,8 +322,8 @@ function suffixAtoms(g: Graph, name: NameNode): number[] {
   const taken = new Set([...name.atoms, ...name.prefixes.flatMap((p) => p.atoms), ...(name.ester?.atoms ?? [])]);
   const found = new Set<number>();
   for (const l of name.suffix?.locants ?? []) {
-    found.add(name.atoms[l - 1]);
-    for (const x of neighbours(g, name.atoms[l - 1])) {
+    found.add(atomAt(name, l));
+    for (const x of neighbours(g, atomAt(name, l))) {
       if (taken.has(x.atom)) continue;
       found.add(x.atom);
       // –CHO and –COOH on a ring: the oxygen atoms of that carbon too

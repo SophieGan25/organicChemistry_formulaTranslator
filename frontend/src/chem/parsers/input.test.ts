@@ -75,7 +75,8 @@ describe("readInput: corrections", () => {
 });
 
 describe.skipIf(!hasOpsin())("common names", () => {
-  it("stand for the structures OPSIN reads from them", () => {
+  // starts Java for OPSIN: near the 5 s default, so it timed out now and then
+  it("stand for the structures OPSIN reads from them", { timeout: 30_000 }, () => {
     // names that stand for several structures here, and short forms OPSIN does not know
     const skip = new Set(["xylene", "cresol", "TNT", "MTBE", "THF", "MEK", "ether", "glycol", "trinitrotoluene", "dioxane", "aspirin", "alanine"]);
     const rows = COMMON_ENGLISH.filter(([name]) => !skip.has(name));

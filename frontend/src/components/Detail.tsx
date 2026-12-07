@@ -196,7 +196,7 @@ function AnalysisCard({ row, lang, style }: { row: Row; lang: Lang; style: NameS
     [t.saturation, `${a.dbe === 0 ? t.saturated : t.unsaturated} · ${t.dbe}: ${a.dbe}`],
     [t.bonds, t.inventory(a.doubleCC, a.tripleCC, a.aromaticRings)],
     [t.carbons, a.carbons],
-    ...(name && !name.aromatic ? [[t.parent(name.kind === "ring"), t.parentValue(name.atoms.length, parentStem(name, lang))] as [string, string]] : []),
+    ...(name && !name.aromatic && !name.assembly ? [[t.parent(name.kind === "ring"), t.parentValue(name.atoms.length, parentStem(name, lang))] as [string, string]] : []),
     [
       t.general,
       a.general
