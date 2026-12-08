@@ -247,7 +247,7 @@ export default function App() {
               >
                 <span className="min-w-0">
                   <span className="block leading-snug font-medium text-pretty hyphens-auto [overflow-wrap:anywhere]">{label(e)}</span>
-                  <span className={`mt-1 block text-sm [overflow-wrap:anywhere] ${entry === e ? "text-white/85" : "text-muted"}`}>{e === "molecular" || e === "condensed" ? <Formula f={t.hints[e]} /> : t.hints[e]}</span>
+                  <span className={`mt-1 block text-sm [overflow-wrap:anywhere] ${entry === e ? "text-white" : "text-muted"}`}>{e === "molecular" || e === "condensed" ? <Formula f={t.hints[e]} /> : t.hints[e]}</span>
                 </span>
                 <Chevron className="mt-1 hidden shrink-0 group-aria-expanded:rotate-180 min-[380px]:block" />
               </button>

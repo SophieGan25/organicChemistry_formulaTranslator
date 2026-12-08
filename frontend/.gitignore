@@ -32,3 +32,7 @@ tools/
 
 # copied from node_modules/jsme-editor by vite.config.ts
 public/jsme/
+
+# Playwright output (npm run e2e)
+test-results/
+playwright-report/

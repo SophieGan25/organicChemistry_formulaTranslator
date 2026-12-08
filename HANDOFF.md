@@ -38,6 +38,7 @@ npm ci
 npm run dev          # Vite dev server; the sessions used: npx vite --port 5199 --strictPort
 npm run lint         # oxlint
 npm test             # vitest run
+npm run e2e          # Playwright + axe against dist/ (run npm run build first; once: npx playwright install chromium)
 npm run build        # tsc -b && vite build
 npm run build:surge  # rebuild Surge to WebAssembly (pinned Emscripten image, Docker)
 npm run setup:opsin  # download the OPSIN JAR (pinned by checksum) for the cross-check tests
@@ -59,7 +60,7 @@ npm run setup:opsin  # download the OPSIN JAR (pinned by checksum) for the cross
 ## 5. Open work, most important first
 
 1. **Ring assemblies:** two equal rings are built (2026-12-07, not yet committed). Not built: terphenyl, an assembly as a side group (biphenyl-4-yl), rings with a double bond, a principal group on bi(cycloalkanes), another ring next to the assembly.
-2. **End-to-end tests:** Playwright and axe-core tests in CI are not set up. All browser checks so far were manual.
+2. **End-to-end tests:** built 2026-12-08 (`npm run e2e`, Playwright and axe, in CI). Not covered: the JSME drawing editor, the print layout, phone widths, Firefox and Safari.
 3. **German texts** were written by the assistant and need review by a German-speaking chemistry teacher.
 4. **Open plan questions (§12):** 1. web app or desktop app for offline use; 2. secondary-school or university level explanations; 5. whether teachers need an editable DOCX worksheet.
 5. **Accessibility:** the headings inside an open card (`frontend/src/components/Draw.tsx`, the Builder) are `h2` under the `h2` "Enter as"; Escape does not close an open card; nothing was tested with a screen reader.

@@ -594,7 +594,11 @@ This section lists what the app does today where the text above leaves a choice 
 - Two equal rings joined by one single bond are named as ring assemblies: 1,1′-biphenyl, 1,1′-bi(cyclohexane). A primed locant is stored as the number plus 0.5, so 2 < 2′ < 3 falls out of the lowest-locant comparison. Names are written with the prime sign ′; the parser reads ′ and the apostrophe '. The numbered drawing labels the second ring 1′ … 6′ with an apostrophe, because RDKit's atom labels drop the prime sign.
 - The cases the table in §6 lists as not built are declined with the reason "ring-assembly". A side group that would be (4-phenylphenyl) is declined too: its name is biphenyl-4-yl.
 
+**End-to-end and accessibility tests (2026-12-08)**
+- `npm run e2e` runs Playwright in Chromium against the production build (`vite preview` of `dist/`), in CI after the build and before publishing. `e2e/app.spec.ts`: molecular formula, condensed formula, name, SMILES, the Structure Builder, the language switch, SVG and PNG export. Every test fails if the page requests anything from another server (§4.10).
+- `e2e/a11y.spec.ts`: axe (WCAG 2.0 to 2.2, A and AA) on the start page, an open card, a result with its explanation, the builder and the privacy page, in English and German. The first run found one problem: the hint on the open card had too little contrast (white at 85 % on the action colour). It is full white now.
+
 **Not built**
-- Playwright end-to-end tests and axe checks in CI (§9). The flows were checked by hand in Chromium at four widths.
+- End-to-end tests for the drawing editor (JSME), the print layout and phone widths, and colour-blindness simulation (§9).
 - The "simple / detailed" toggle of §11.
 - A reference set as one CSV file (§9): the reference compounds are in `src/chem/naming/reference.ts`, and the OPSIN cross-check names every isomer of 43 formulas.

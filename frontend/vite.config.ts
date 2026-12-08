@@ -1,6 +1,6 @@
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vitest/config'
+import { configDefaults, defineConfig } from 'vitest/config'
 import { cpSync } from 'node:fs'
 
 // the JSME drawing editor is served from the app's own files (public/jsme), never from another server
@@ -14,5 +14,7 @@ export default defineConfig({
   test: {
     // the isomer tests check time limits, so test files must not compete for the CPU
     fileParallelism: false,
+    // e2e/ holds the Playwright tests (npm run e2e)
+    exclude: [...configDefaults.exclude, 'e2e/**'],
   },
 })
