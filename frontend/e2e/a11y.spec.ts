@@ -7,6 +7,10 @@ import { expect, test, type Page } from "@playwright/test";
 const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
 async function check(page: Page) {
+  // axe measures contrast as painted, and the result list fades in from 50 % opacity:
+  // wait until the list is loaded and no fade is running
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+  await page.evaluate("Promise.allSettled(document.getAnimations().map((a) => a.finished))"); // a string: these files are typechecked without the DOM types
   const { violations } = await new AxeBuilder({ page }).withTags(TAGS).analyze();
   const found = violations.map((v) => `${v.id} (${v.impact}): ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`);
   expect(found).toEqual([]);
