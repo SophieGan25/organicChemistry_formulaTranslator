@@ -20,7 +20,10 @@ import { Detail, type Row } from "./components/Detail";
 import { BUTTON, Chevron, Formula, PRIMARY, Switch } from "./components/ui";
 import { TEXT, type Status } from "./text";
 
-const EXAMPLES = ["C5H10", "C4H9Cl", "CH3CH(CH3)CH3", "2-methylbut-2-ene", "Ethin", "toluene"];
+const EXAMPLES: Record<Lang, string[]> = {
+  en: ["C5H10", "C4H9Cl", "CH3CH(CH3)CH3", "2-methylbut-2-ene", "ethyne", "toluene"],
+  de: ["C5H10", "C4H9Cl", "CH3CH(CH3)CH3", "2-Methylbut-2-en", "Ethin", "Toluol"],
+};
 const FIRST = "C5H10"; // converted on load, so the page opens on real structures and not on an empty frame
 
 const WRAP = "mx-auto w-full max-w-[90rem] px-6 md:px-12 xl:px-20";
@@ -324,7 +327,7 @@ export default function App() {
 
           <div className="mt-5 flex animate-rise flex-wrap items-center gap-2 [animation-delay:200ms]">
             <span className="w-full text-sm text-muted sm:mr-1 sm:w-auto">{t.examples}</span>
-            {EXAMPLES.map((f) => (
+            {EXAMPLES[lang].map((f) => (
               <button
                 key={f}
                 type="button"
