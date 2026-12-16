@@ -132,12 +132,14 @@ describe("nameStructure: rules", () => {
       const r = name(smiles);
       return r.ok ? "named" : r.reason;
     };
-    expect(why("CC(N)=O")).toBe("functional-group"); // amide
-    expect(why("CC#N")).toBe("functional-group"); // nitrile
+    expect(why("NC(N)=O")).toBe("functional-group"); // urea
+    expect(why("COC(N)=O")).toBe("functional-group"); // carbamate
+    expect(why("CC(=O)NC(C)=O")).toBe("functional-group"); // imide
+    expect(why("CC=N")).toBe("functional-group"); // imine
+    expect(why("CN(C)C#N")).toBe("functional-group"); // cyanamide
     expect(why("COC(=O)CC(=O)OC")).toBe("functional-group"); // two ester groups
     expect(why("CC(=O)OC(C)=O")).toBe("functional-group"); // anhydride
     expect(why("OC(=O)CC(CC(O)=O)C(O)=O")).toBe("functional-group"); // a third acid group, off the chain
-    expect(why("CNCCO")).toBe("functional-group"); // (methylamino) as a prefix
     expect(why("c1ccc2CCCCc2c1")).toBe("polycyclic"); // a benzene ring fused to another ring
     expect(why("C1C2CC3CC1CC(C2)C3")).toBe("polycyclic"); // adamantane: more than two rings
     expect(why("C1CCC2=C(C1)CCCC2")).toBe("polycyclic"); // the double bond joins the two bridgeheads

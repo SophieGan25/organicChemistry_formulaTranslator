@@ -27,7 +27,9 @@ ab49cd6 Add language and name style switches, drop-down details, displayed and c
 
 Built: phases 0 to 5 of the plan except ring assemblies; the input parsers; the namer and name parser; explanations; hydrocarbon analysis; the Structure Builder; PNG/SVG/print export; the privacy page; English and German; two name styles. The input area has six "Enter as" cards: molecular formula, condensed structural formula, displayed formula, skeletal formula (both open the JSME drawing editor), name or SMILES, and build structure. A card's field closes after Convert or "Show result".
 
-Last full check (2026-12-07, with ring assemblies): lint clean, build passes, 511 tests passed and 1 skipped. The last deploy passed.
+Teacher feedback of 2026-12-15 (committed 2026-12-16): the German label "Halbstrukturformel (Mischformel)", subscripts in every formula, lone pairs in the displayed formula (`lonePairs.ts`), both Kekulé structures of aromatic compounds (`resonance.ts`), amides, nitriles and substituted amino groups in the namer, and an isomer list that starts with likely structures (`isomers/likely.ts`). Decisions: `docs/sessions/9b2566c1-a63c-4815-8162-e62302db3bec.md`.
+
+Last full check (2026-12-16, before the push to `main`): lint clean, build passes, 589 tests passed and 1 skipped, 16 end-to-end tests passed.
 
 ## 3. Run, test, deploy
 
@@ -59,7 +61,7 @@ npm run setup:opsin  # download the OPSIN JAR (pinned by checksum) for the cross
 
 ## 5. Open work, most important first
 
-1. **Ring assemblies:** two equal rings are built (2026-12-07, not yet committed). Not built: terphenyl, an assembly as a side group (biphenyl-4-yl), rings with a double bond, a principal group on bi(cycloalkanes), another ring next to the assembly.
+1. **Ring assemblies:** two equal rings are built (2026-12-07). Not built: terphenyl, an assembly as a side group (biphenyl-4-yl), rings with a double bond, a principal group on bi(cycloalkanes), another ring next to the assembly.
 2. **End-to-end tests:** built 2026-12-08 (`npm run e2e`, Playwright and axe, in CI). Not covered: the JSME drawing editor, the print layout, phone widths, Firefox and Safari.
 3. **German texts** were written by the assistant and need review by a German-speaking chemistry teacher.
 4. **Open plan questions (§12):** 1. web app or desktop app for offline use; 2. secondary-school or university level explanations; 5. whether teachers need an editable DOCX worksheet.

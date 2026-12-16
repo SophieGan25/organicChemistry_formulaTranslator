@@ -54,7 +54,7 @@ export const HETERO_RINGS: HeteroRing[] = [
 ];
 
 /** Groups that are only ever named as prefixes, and groups named as prefixes when another group gives the ending */
-export type SimplePrefix = "fluoro" | "chloro" | "bromo" | "iodo" | "nitro" | "hydroxy" | "oxo" | "amino";
+export type SimplePrefix = "fluoro" | "chloro" | "bromo" | "iodo" | "nitro" | "hydroxy" | "oxo" | "amino" | "cyano";
 
 export const SIMPLE_PREFIX: Record<SimplePrefix, Record<Lang, string>> = {
   fluoro: { en: "fluoro", de: "fluor" },
@@ -65,6 +65,7 @@ export const SIMPLE_PREFIX: Record<SimplePrefix, Record<Lang, string>> = {
   hydroxy: { en: "hydroxy", de: "hydroxy" },
   oxo: { en: "oxo", de: "oxo" },
   amino: { en: "amino", de: "amino" },
+  cyano: { en: "cyano", de: "cyan" },
 };
 
 export const HALOGENS: Record<string, SimplePrefix> = { F: "fluoro", Cl: "chloro", Br: "bromo", I: "iodo" };
@@ -93,18 +94,22 @@ interface Words {
   carbaldehyde: string;
   carboxylic: string;
   carboxylate: string;
+  amide: string;
+  nitrile: string;
+  carboxamide: string;
+  carbonitrile: string;
   /** benzene with one such group has a name of its own */
-  retained: { ol: string; amine: string; carbaldehyde: string; carboxylic: string; carboxylate: string };
+  retained: { ol: string; amine: string; carbaldehyde: string; carboxylic: string; carboxylate: string; carboxamide: string; carbonitrile: string };
 }
 export const WORDS: Record<Lang, Words> = {
   en: {
     ane: "ane", ene: "ene", yne: "yne", yl: "yl", ylidene: "ylidene", oxy: "oxy", cyclo: "cyclo", bicyclo: "bicyclo", spiro: "spiro", naphthalene: "naphthalene", benzene: "benzene", phenyl: "phenyl", phenoxy: "phenoxy",
-    ol: "ol", amine: "amine", one: "one", al: "al", oic: "oic acid", oate: "oate", carbaldehyde: "carbaldehyde", carboxylic: "carboxylic acid", carboxylate: "carboxylate",
-    retained: { ol: "phenol", amine: "aniline", carbaldehyde: "benzaldehyde", carboxylic: "benzoic acid", carboxylate: "benzoate" },
+    ol: "ol", amine: "amine", one: "one", al: "al", oic: "oic acid", oate: "oate", carbaldehyde: "carbaldehyde", carboxylic: "carboxylic acid", carboxylate: "carboxylate", amide: "amide", nitrile: "nitrile", carboxamide: "carboxamide", carbonitrile: "carbonitrile",
+    retained: { ol: "phenol", amine: "aniline", carbaldehyde: "benzaldehyde", carboxylic: "benzoic acid", carboxylate: "benzoate", carboxamide: "benzamide", carbonitrile: "benzonitrile" },
   },
   de: {
     ane: "an", ene: "en", yne: "in", yl: "yl", ylidene: "yliden", oxy: "oxy", cyclo: "cyclo", bicyclo: "bicyclo", spiro: "spiro", naphthalene: "naphthalin", benzene: "benzol", phenyl: "phenyl", phenoxy: "phenoxy",
-    ol: "ol", amine: "amin", one: "on", al: "al", oic: "säure", oate: "oat", carbaldehyde: "carbaldehyd", carboxylic: "carbonsäure", carboxylate: "carboxylat",
-    retained: { ol: "phenol", amine: "anilin", carbaldehyde: "benzaldehyd", carboxylic: "benzoesäure", carboxylate: "benzoat" },
+    ol: "ol", amine: "amin", one: "on", al: "al", oic: "säure", oate: "oat", carbaldehyde: "carbaldehyd", carboxylic: "carbonsäure", carboxylate: "carboxylat", amide: "amid", nitrile: "nitril", carboxamide: "carboxamid", carbonitrile: "carbonitril",
+    retained: { ol: "phenol", amine: "anilin", carbaldehyde: "benzaldehyd", carboxylic: "benzoesäure", carboxylate: "benzoat", carboxamide: "benzamid", carbonitrile: "benzonitril" },
   },
 };

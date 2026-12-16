@@ -357,10 +357,10 @@ Version 1 is limited on purpose. IUPAC naming is large, and step-by-step explana
 | Benzene with side groups | Systematic name | `methylbenzene` | `toluene` |
 | Parent chain | The chain with the most double and triple bonds, then the longest | `2-ethylbut-1-ene` | Length first (IUPAC 2013): `3-methylidenepentane` |
 | Ring or chain | The ring is the parent, unless the chain carries more principal groups | `hexylcyclopropane`, `2-cyclohexylethan-1-ol` | `1-cyclopropylhexane` |
-| Several kinds of groups | One kind gives the ending, in this order: carboxylic acid, ester, aldehyde, ketone, alcohol, amine. The others are prefixes: oxo, hydroxy, amino | `4-hydroxypentan-2-one`, `3-oxobutanoic acid` | |
+| Several kinds of groups | One kind gives the ending, in this order: carboxylic acid, ester, amide, nitrile, aldehyde, ketone, alcohol, amine. The others are prefixes: cyano, oxo, hydroxy, amino | `4-hydroxypentan-2-one`, `3-oxobutanoic acid` | |
 | Acids, aldehydes, ketones | Systematic names | `ethanoic acid`, `propan-2-one` | `acetic acid`, `acetone` (read as input only) |
 | Esters | Two words in English, one word in German | `ethyl ethanoate`, `Ethylethanoat` | `Essigsäureethylester` |
-| Benzene with one principal group | The name of its own | `phenol`, `aniline`, `benzaldehyde`, `benzoic acid` | `benzenamine` |
+| Benzene with one principal group | The name of its own | `phenol`, `aniline`, `benzaldehyde`, `benzoic acid`, `benzamide`, `benzonitrile` | `benzenamine` |
 | Rings with oxygen or nitrogen | The name of its own, from a table of 20 rings | `oxolane`, `pyridine`, `1H-pyrrole` | `tetrahydrofuran` (read as input only) |
 | Two rings that share atoms | von Baeyer and spiro names, also for fused rings | `bicyclo[4.4.0]decane` | `decahydronaphthalene` |
 | Locants | Left out where only one position is possible | `chloroethane`, `cyclohexene`, `hexachloroethane` | `1-chloroethane` |
@@ -374,8 +374,9 @@ Common names that are not used for output (`toluene`, `isobutane` …) stay vali
 |---|---|---|
 | Ethers | methoxyethane `CCOC` | **Built.** Not built: a ring as part of a long branched alkoxy group |
 | Aldehydes and ketones | ethanal `CC=O`, propan-2-one `CC(C)=O` | **Built**, with "oxo" for the lower-ranking group |
-| Carboxylic acids and esters | ethanoic acid `CC(=O)O`, ethyl ethanoate `CCOC(C)=O` | **Built.** Not built: more than one ester group, an acid group off the parent ("carboxy"), anhydrides, amides, acid halides |
-| Amines | methanamine `CN` | **Built**, with "amino" and N-locants. Not built: a substituted amino group as a prefix (methylamino), and N-groups on a diamine |
+| Carboxylic acids and esters | ethanoic acid `CC(=O)O`, ethyl ethanoate `CCOC(C)=O` | **Built.** Not built: more than one ester group, an acid group off the parent ("carboxy"), anhydrides, acid halides |
+| Amines | methanamine `CN` | **Built**, with "amino", substituted amino groups (methylamino, dimethylamino) and N-locants. Not built: N-groups on a diamine |
+| Amides and nitriles | ethanamide `CC(N)=O`, N-(4-hydroxyphenyl)ethanamide `CC(=O)Nc1ccc(O)cc1`, benzonitrile `N#Cc1ccccc1` | **Built** (2026-12-15), with N-locants and "cyano". Not built: N-groups on a diamide, imides, ureas, carbamates, cyanamides, imines, oximes |
 | Double bond between the parent and a side group | methylidenecyclohexane `C=C1CCCCC1` | **Built.** Not built: E/Z at such a double bond |
 | E/Z inside a side group | [(1E)-prop-1-enyl]benzene `C/C=C/c1ccccc1` | **Built** |
 | Two equal rings bonded to each other | 1,1′-biphenyl `c1ccccc1-c1ccccc1`, 1,1′-bi(cyclohexane) | **Built** for two equal benzene rings or two equal saturated rings, with primed locants (4,4′-dichloro-1,1′-biphenyl) and, on biphenyl, a principal group in brackets ([1,1′-biphenyl]-4-ol). Not built: three or more rings (terphenyl), rings with a double bond, a principal group on bi(cycloalkanes), another ring next to the assembly, an assembly as a side group (biphenyl-4-yl) |
@@ -497,6 +498,7 @@ chem-formula-translator/
 - **Round-trip tests:** name → structure → name and SMILES → name → SMILES must be stable.
 - **Namer vs OPSIN cross-check (CI only):** every generated name must parse back, through OPSIN, to the same structure. Every name our own parser reads must give the same structure as OPSIN. OPSIN runs as a pinned JAR in the test job, never in the app.
 - **Explanation tests:** snapshot tests of the step lists for about 30 textbook examples, reviewed by a chemistry teacher.
+- **Likely structures first (2026-12-15):** for a formula with oxygen or nitrogen, `isomers/likely.ts` fills the list before Surge runs: known compounds, then benzene derivatives or carbon chains with the usual groups. `C8H9NO2` starts with paracetamol. Surge writes no nitro compounds, so they are derived from its nitrites.
 - **Isomers:** small formulas give the exact, complete list (`C4H10` gives 2, `complete: true`). A large formula (`C30H62`) answers within `ISOMER_TIMEOUT_MS` with 50 isomers and `complete: false`. The Surge worker is always ended after the answer. The straight chain is always among the results.
 - **E/Z:** reference compounds with both forms. Typed input without E or Z must give both rows. Every place that shows (E) or (Z) must also show the full meaning.
 - **Name styles:** `but-2-ene` and `2-butene` (and `But-2-en` / `2-Buten`) must give the same structure, and the output must follow the chosen style.

@@ -21,6 +21,7 @@ const FORMULAS = [
   "C2H4O", "C3H6O", "C5H10O", "C3H4O", "C7H6O", "C8H8O", "C3H8O2", // ethers, aldehydes, ketones
   "CH2O2", "C2H4O2", "C3H6O2", "C4H8O2", "C5H10O2", "C4H6O2", "C3H4O3", "C7H6O2", "C8H8O2", // acids and esters
   "CH5N", "C2H7N", "C3H9N", "C4H11N", "C5H13N", "C2H8N2", "C3H7N", "C6H7N", "C7H9N", "C2H7NO", "C3H7NO2", // amines
+  "C2H3N", "C3H5N", "C3H3N", "C4H4N2", "C2H5NO", "C3H7NO", "C4H9NO", "C3H5NO", "C3H6N2O", "C7H5N", "C7H7NO", "C8H9NO", // nitriles, amides
   "C2H5N", "C4H9N", "C5H5N", "C4H4O", "C4H5N", "C4H4N2", "C4H8O2", "C5H10O2", // rings with oxygen or nitrogen
   "C7H12", "C8H14", "C7H10", "C10H8", "C11H10", // bicyclo, spiro, naphthalene, rings with a double bond to a side group
 ];

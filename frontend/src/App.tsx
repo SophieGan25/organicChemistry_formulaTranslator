@@ -12,12 +12,13 @@ import { FORMULA_IMPOSSIBLE, FORMULA_TOO_LARGE, formulaCounts } from "./chem/iso
 import { nameText, renderName, type NameStyle } from "./chem/names/render";
 import type { Lang } from "./chem/names/tables";
 import { nameStructure } from "./chem/naming/namer";
+import { subscript } from "./chem/formulaText";
 import { readAs, readInput, type Kind, type Option, type Reading } from "./chem/parsers/input";
 import { getBrowserRDKit } from "./chem/rdkit.browser";
 import { Builder } from "./components/Builder";
 import { Draw } from "./components/Draw";
 import { Detail, type Row } from "./components/Detail";
-import { BUTTON, Chevron, Formula, PRIMARY, Switch } from "./components/ui";
+import { BUTTON, Chevron, Formula, PRIMARY, Prose, Switch } from "./components/ui";
 import { TEXT, type Status } from "./text";
 
 const EXAMPLES: Record<Lang, string[]> = {
@@ -276,7 +277,19 @@ export default function App() {
                   <input
                     id="entry-text"
                     value={typed}
-                    onChange={(e) => setTyped(e.target.value)}
+                    onChange={(e) => {
+                      // counts become subscripts while typing; every digit stays one character, so the caret stays in place
+                      const field = e.target;
+                      const caret = field.selectionStart;
+                      if (entry === "molecular" || entry === "condensed") {
+                        const text = subscript(field.value);
+                        if (text !== field.value) {
+                          field.value = text;
+                          field.setSelectionRange(caret, caret);
+                        }
+                      }
+                      setTyped(field.value);
+                    }}
                     aria-describedby="entry-help"
                     autoComplete="off"
                     autoCapitalize="off"
@@ -290,7 +303,7 @@ export default function App() {
                   </button>
                 </div>
                 <p id="entry-help" className="mt-2 text-sm text-muted">
-                  {t.help[entry]}
+                  <Prose>{t.help[entry]}</Prose>
                 </p>
               </form>
             )}
@@ -392,7 +405,7 @@ export default function App() {
                 <summary className="cursor-pointer font-medium">{EXPLAIN[lang].isomers.title}</summary>
                 <p className="mt-2">{EXPLAIN[lang].isomers.rule}</p>
                 <p className="mt-2">
-                  <Formula f={EXPLAIN[lang].isomers.example(status.text, groups.map((gr) => `${gr.rows.length} × ${EXPLAIN[lang].families[gr.family]}`).join(", "))} />
+                  <Prose>{EXPLAIN[lang].isomers.example(status.text, groups.map((gr) => `${gr.rows.length} × ${EXPLAIN[lang].families[gr.family]}`).join(", "))}</Prose>
                 </p>
                 <p className="mt-2">{EXPLAIN[lang].isomers.dbe(degreeOfUnsaturation(counts))}</p>
               </details>

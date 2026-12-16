@@ -32,6 +32,17 @@ test("a molecular formula lists every structure", async ({ page }) => {
   await expect(page.getByText("2-methylpropane", { exact: true }).first()).toBeVisible();
 });
 
+test("a nitrogen compound is found from its formula, with both resonance structures", async ({ page }) => {
+  await page.getByRole("button", { name: /^Molecular formula/ }).click();
+  const field = page.getByRole("textbox", { name: /^Molecular formula/ });
+  await field.fill("C8H9NO2");
+  await expect(field).toHaveValue("C₈H₉NO₂"); // counts turn into subscripts while typing
+  await page.getByRole("button", { name: "Convert" }).click();
+  await page.getByText("N-(4-hydroxyphenyl)ethanamide", { exact: true }).first().click();
+  await expect(page.getByTestId("resonance").locator("svg").nth(1)).toBeVisible();
+  await expect(page.locator(".lone-pair").first()).toBeVisible();
+});
+
 test("a name gives its structure", async ({ page }) => {
   await enter(page, /^Name or SMILES/, "2-methylpropane");
   await expect(resultHeading(page, "2-methylpropane")).toBeVisible();

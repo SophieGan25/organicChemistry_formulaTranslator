@@ -52,6 +52,8 @@ describe("readInput: the kind is detected", () => {
 describe("readInput: corrections", () => {
   it("applies the safe ones and lists them", () => {
     expect(read("c2h6")).toEqual(["molecular", "C2H6", "case"]);
+    expect(read("c8h9no2")).toEqual(["molecular", "C8H9NO2", "case"]); // not nobelium
+    expect(read("C₈H₉NO₂")).toEqual(["molecular", "C8H9NO2", ""]);
     expect(read("ch3 ch2 oh")).toEqual(["condensed", "CH3CH2OH", "spaces+case", c("CCO")]);
     expect(read("C2 H6")).toEqual(["molecular", "C2H6", "spaces"]);
     expect(read("  propane ")).toEqual(["name", "propane", "", c("CCC")]);

@@ -1,6 +1,6 @@
 // The result card of one structure (§4.3): name, every formula, both drawings, the analysis,
 // the Explanation panel and the three export buttons. It is made only for the row that is open (§4.4).
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import type { MainModule as RDKitModule } from "@rdkit/rdkit";
 import { groupFormula, type Analysis } from "../chem/analysis/analyse";
@@ -8,8 +8,10 @@ import { condensedFormula } from "../chem/condensed";
 import { structureSvg } from "../chem/draw";
 import type { Subject } from "../chem/explain/explain";
 import { EXPLAIN } from "../chem/explain/texts";
-import { cardSvg, fileName, save, subscript, svgToPng } from "../chem/export/export";
+import { cardSvg, fileName, save, svgToPng } from "../chem/export/export";
+import { subscript } from "../chem/formulaText";
 import type { Graph } from "../chem/graph";
+import { kekuleForms } from "../chem/resonance";
 import { locantText, nameText, parentStem, prefixName, renderName, type NameStyle } from "../chem/names/render";
 import type { Lang, SimplePrefix } from "../chem/names/tables";
 import type { NameNode, Step } from "../chem/naming/namer";
@@ -37,7 +39,7 @@ interface Props {
   fromName: boolean;
 }
 
-const SIMPLE_FORMULA: Record<SimplePrefix, string> = { fluoro: "–F", chloro: "–Cl", bromo: "–Br", iodo: "–I", nitro: "–NO2", hydroxy: "–OH", oxo: "=O", amino: "–NH2" };
+const SIMPLE_FORMULA: Record<SimplePrefix, string> = { fluoro: "–F", chloro: "–Cl", bromo: "–Br", iodo: "–I", nitro: "–NO2", hydroxy: "–OH", oxo: "=O", amino: "–NH2", cyano: "–CN" };
 const SIZE: [number, number] = [440, 300];
 
 export function Detail({ rdkit, row, lang, style, tryFirst, onTryFirst, fromName }: Props) {
@@ -46,10 +48,13 @@ export function Detail({ rdkit, row, lang, style, tryFirst, onTryFirst, fromName
   const [printing, setPrinting] = useState(false);
   const drawn = useMemo(() => {
     const marks = name && renderName(name, "en"); // the atoms of each name part are the same in every language
+    const forms = kekuleForms(g);
     return {
       skeletal: structureSvg(rdkit, smiles, marks, ...SIZE),
       displayed: structureSvg(rdkit, smiles, marks, ...SIZE, { displayed: true }),
       condensed: condensedFormula(g, name),
+      forms: forms.length,
+      resonance: forms.length < 2 ? null : (["skeletal", "displayed"] as const).map((kind) => ({ kind, svgs: forms.slice(0, 2).map((bonds) => structureSvg(rdkit, smiles, marks, ...SIZE, { displayed: kind === "displayed", bonds })) })),
     };
   }, [rdkit, smiles, g, name]);
   const subject = useMemo<Subject>(() => ({ g, name, steps: row.steps, analysis, condensed: drawn.condensed }), [g, name, row.steps, analysis, drawn.condensed]);
@@ -158,6 +163,32 @@ export function Detail({ rdkit, row, lang, style, tryFirst, onTryFirst, fromName
         ))}
       </div>
 
+      {drawn.resonance && (
+        <section className="mt-6 border-t border-line pt-4" data-testid="resonance">
+          <h4 className="text-xl font-medium tracking-tight">{t.resonance.heading}</h4>
+          <p className="mt-1 max-w-[70ch]">{t.resonance.note(drawn.forms)}</p>
+          <div className="mt-3 grid gap-x-8 gap-y-6 lg:grid-cols-2">
+            {drawn.resonance.map(({ kind, svgs }) => (
+              <figure key={kind} className="break-inside-avoid">
+                <figcaption className="text-sm text-muted">{t[kind]}</figcaption>
+                <div className="mt-1 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
+                  {svgs.map((svg, i) => (
+                    <Fragment key={i}>
+                      {i > 0 && (
+                        <span className="text-2xl" aria-hidden="true">
+                          ↔
+                        </span>
+                      )}
+                      <div className="drawing" role="img" aria-label={`${t[kind]}, ${t.resonance.form(i + 1)}: ${title}`} dangerouslySetInnerHTML={{ __html: svg }} />
+                    </Fragment>
+                  ))}
+                </div>
+              </figure>
+            ))}
+          </div>
+        </section>
+      )}
+
       <AnalysisCard row={row} lang={lang} style={style} />
       <div className="mt-6 border-t border-line pt-6">
         <Explanation rdkit={rdkit} smiles={smiles} subject={subject} lang={lang} style={style} tryFirst={tryFirst} onTryFirst={onTryFirst} fromName={fromName} printing={printing} />
@@ -183,8 +214,8 @@ function AnalysisCard({ row, lang, style }: { row: Row; lang: Lang; style: NameS
   const groups = useMemo(() => {
     const kinds = new Map<string, { formula: string; locants: number[] }>();
     for (const p of name?.prefixes ?? []) {
-      const label = prefixName(p, lang, style).replace(/^[a-z]/, (c) => (lang === "de" ? c.toUpperCase() : c));
-      const kind = kinds.get(label) ?? { formula: p.simple ? SIMPLE_FORMULA[p.simple] : `${p.link === "ylidene" ? "=" : "–"}${groupFormula(g, p.atoms)}`, locants: [] };
+      const label = prefixName(p, lang, style).replace(/[a-z]/, (c) => (lang === "de" ? c.toUpperCase() : c));
+      const kind = kinds.get(label) ?? { formula: p.simple ? SIMPLE_FORMULA[p.simple] : `${p.link === "ylidene" ? "=" : "–"}${groupFormula(g, p.atoms, p.amino?.map((x) => x.atoms))}`, locants: [] };
       kind.locants.push(p.locant);
       kinds.set(label, kind);
     }

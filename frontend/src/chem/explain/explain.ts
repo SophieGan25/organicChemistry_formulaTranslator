@@ -3,6 +3,7 @@
 import type { Analysis } from "../analysis/analyse";
 import type { Piece } from "../condensed";
 import { neighbours, type Graph } from "../graph";
+import { lonePairs } from "../lonePairs";
 import { atomAt, locantText, nameText, parentStem, prefixName, renderName, type NameStyle } from "../names/render";
 import { COMPLEX_MULTIPLIERS, MULTIPLIERS, SIMPLE_PREFIX, STEMS, WORDS, type Lang } from "../names/tables";
 import type { NameNode, Prefix, Step, SuffixKind } from "../naming/namer";
@@ -101,12 +102,33 @@ export function explain(tab: Tab, s: Subject, lang: Lang, style: NameStyle): Exp
     }
     case "displayed": {
       const b = t.displayed.backbone;
+      const lone = t.displayed.lonePairs;
+      const paired = new Map<string, { el: string; pairs: number; atoms: number[] }>();
+      for (const i of hetero) {
+        const { el, charge, h } = g.atoms[i];
+        const pairs = lonePairs(el, charge, h + neighbours(g, i).reduce((sum, x) => sum + g.bonds[x.bond].order, 0));
+        const same = paired.get(`${el}${pairs}`);
+        if (same) same.atoms.push(i);
+        else if (pairs) paired.set(`${el}${pairs}`, { el, pairs, atoms: [i] });
+      }
       const backbone = !name ? b.plain(a.carbons) : name.assembly ? b.assembly(name.atoms.length / 2, sideLocants) : name.kind === "ring" ? b.ring(name.atoms.length, sideLocants) : b.chain(name.atoms.length, sideLocants);
       return [
         { id: "counts", ...t.displayed.counts, example: t.displayed.counts.example(a.formula, counts), atoms: [] },
         { id: "backbone", title: b.title, rule: b.rule, example: backbone, atoms: carbons },
         { id: "others", ...t.displayed.others, example: t.displayed.others.example(bondsOf(2), bondsOf(3), others), atoms: [...new Set([...multiple, ...hetero])] },
         { id: "hydrogens", ...t.displayed.hydrogens, example: t.displayed.hydrogens.example(counts, a.formula), atoms: all, question: ask(t.displayed.hydrogens.ask, 4, [2, 3, 5]) },
+        ...(paired.size
+          ? [
+              {
+                id: "lone-pairs",
+                title: lone.title,
+                rule: lone.rule,
+                example: lone.example([...paired.values()].map((p) => lone.item(p.el, p.atoms.length, p.pairs))),
+                atoms: [...paired.values()].flatMap((p) => p.atoms),
+                question: ask(lone.ask, 2, [1, 3, 4]),
+              },
+            ]
+          : []),
       ];
     }
     case "skeletal": {

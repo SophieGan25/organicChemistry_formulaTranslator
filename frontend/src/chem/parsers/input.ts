@@ -2,6 +2,7 @@
 // The user never picks the kind. Safe corrections are applied (spaces, capital letters with one reading);
 // unsafe ones are only offered ("Did you mean …?").
 import type { MainModule as RDKitModule } from "@rdkit/rdkit";
+import { plainCounts } from "../formulaText";
 import { toSmiles } from "../graph";
 import { withEZForms } from "../isomers/ez";
 import { commonName } from "../names/common";
@@ -71,7 +72,8 @@ export function readAs(rdkit: RDKitModule, text: string, kind: Kind, changes: Ch
 }
 
 export function readInput(rdkit: RDKitModule, raw: string, kind?: Kind): InputResult {
-  const text = raw.trim();
+  // C₅H₁₀ copied from a book or a web page: the counts are Unicode subscripts
+  const text = plainCounts(raw.trim());
   const unreadable: InputResult = { type: "unreadable", element: null };
   if (!text) return unreadable;
   if (kind) {
@@ -120,7 +122,8 @@ export function readInput(rdkit: RDKitModule, raw: string, kind?: Kind): InputRe
     if (names) return names;
   }
   if (FORMULA_CHARS.test(tight)) {
-    let cased = caseReadings(tight).filter((t) => t !== tight);
+    // nobelium, copernicium and nihonium are in no formula a class writes: c8h9no2 is C8H9NO2
+    let cased = caseReadings(tight).filter((t) => t !== tight && !(tight.length > 2 && /No|Cn|Nh/.test(t)));
     // a word that only happens to be made of element symbols is no formula
     if (!formulaLike) cased = cased.filter((t) => attempt(t, [])?.type === "read");
     if (cased.length === 1) {

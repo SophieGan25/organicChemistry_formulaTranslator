@@ -1,6 +1,6 @@
 // Rule-based IUPAC namer (PROJECT.md §6): chains and rings of carbon, double and triple bonds, E/Z,
 // benzene and naphthalene, two-ring systems (bicyclo, spiro), halogens, nitro, alcohols, ethers, aldehydes,
-// ketones, carboxylic acids, esters and amines, and rings with oxygen or nitrogen that have a name of their own.
+// ketones, carboxylic acids, esters, amides, nitriles and amines, and rings with oxygen or nitrogen that have a name of their own.
 // The result is a structured name (§4.8), rendered per language in names/render.ts,
 // plus the recorded decisions, which become the Explanation panel (§4.5).
 //
@@ -9,14 +9,14 @@
 // - The parent chain is the one with the most double and triple bonds, then the longest (the rule
 //   taught in schools; IUPAC 2013 puts length first).
 // - Branched side groups are numbered from the point of attachment: (1-methylethyl), not propan-2-yl.
-// - One kind of group gives the ending, in this order: carboxylic acid, ester, aldehyde, ketone, alcohol, amine.
-//   The others are prefixes: oxo, hydroxy, amino. Halogens, nitro groups and ethers (alkoxy) are always prefixes.
+// - One kind of group gives the ending, in this order: carboxylic acid, ester, amide, nitrile, aldehyde, ketone,
+//   alcohol, amine. The others are prefixes: cyano, oxo, hydroxy, amino; an amide that does not give the ending is amino + oxo. Halogens, nitro groups and ethers (alkoxy) are always prefixes.
 import { neighbours, type Bond, type Graph } from "../graph";
 import { citationKey } from "../names/render";
 import { COMPLEX_MULTIPLIERS, HALOGENS, HETERO_RINGS, MAX_CHAIN, MULTIPLIERS, type HeteroRing, type SimplePrefix } from "../names/tables";
 
-/** The ending of the principal group. The last three are for a group whose carbon is not part of a ring parent. */
-export type SuffixKind = "ol" | "amine" | "one" | "al" | "oic" | "oate" | "carbaldehyde" | "carboxylic" | "carboxylate";
+/** The ending of the principal group. The last five are for a group whose carbon is not part of a ring parent. */
+export type SuffixKind = "ol" | "amine" | "one" | "al" | "oic" | "oate" | "amide" | "nitrile" | "carbaldehyde" | "carboxylic" | "carboxylate" | "carboxamide" | "carbonitrile";
 
 /**
  * Two rings that share atoms. bicyclo: `sizes` are the atoms on the three paths between the bridgeheads, largest first.
@@ -56,7 +56,7 @@ export interface NameNode {
 }
 
 export interface Prefix {
-  /** 0: the group is on the nitrogen of the amine (N-methyl). A primed locant of a ring assembly (4′) is stored as 4.5, so it sorts between 4 and 5 */
+  /** 0: the group is on the nitrogen of the amine or amide (N-methyl). A primed locant of a ring assembly (4′) is stored as 4.5, so it sorts between 4 and 5 */
   locant: number;
   /** every atom of this side group */
   atoms: number[];
@@ -64,6 +64,8 @@ export interface Prefix {
   node?: NameNode;
   /** bound through an oxygen atom (methoxy), or by a double bond (methylidene) */
   link?: "oxy" | "ylidene";
+  /** a nitrogen with groups of its own: methylamino, dimethylamino. The groups on it, in citation order */
+  amino?: Prefix[];
 }
 
 export type Step =
@@ -112,11 +114,11 @@ export function nameStructure(g: Graph): NamingResult {
 }
 
 /** "hetero": an oxygen or nitrogen atom that is a member of a ring */
-type Role = "C" | "halo" | "hydroxy" | "nitro" | "nitro-o" | "oxo" | "ether" | "amine" | "hetero";
-/** what a carbon with a C=O bond is */
-type Carbonyl = "acid" | "ester" | "aldehyde" | "ketone";
+type Role = "C" | "halo" | "hydroxy" | "nitro" | "nitro-o" | "oxo" | "ether" | "amine" | "nitrile-n" | "hetero";
+/** what a carbon with a C=O or C≡N bond is */
+type Carbonyl = "acid" | "ester" | "amide" | "nitrile" | "aldehyde" | "ketone";
 /** the kinds of group that can give the ending, the highest first */
-const PRINCIPAL = ["acid", "ester", "aldehyde", "ketone", "alcohol", "amine"] as const;
+const PRINCIPAL = ["acid", "ester", "amide", "nitrile", "aldehyde", "ketone", "alcohol", "amine"] as const;
 type Principal = (typeof PRINCIPAL)[number];
 
 interface Candidate {
@@ -140,7 +142,7 @@ interface Features {
   triple: number[];
   stereo: { locant: number; ez: "E" | "Z" }[];
   branches: Branch[];
-  /** groups on the nitrogen of the amine that gives the ending */
+  /** groups on the nitrogen of the amine or amide that gives the ending */
   onN: Branch[];
 }
 
@@ -186,7 +188,8 @@ function build(g: Graph): NamingResult {
     else if (a.el === "O" && nb[i].length === 1) role[i] = single ? "hydroxy" : "oxo";
     else if (a.el === "O" && single) role[i] = "ether";
     else if (a.el === "N" && single) role[i] = "amine";
-    else fail("functional-group"); // C=N, C≡N, elements outside the scope …
+    else if (a.el === "N" && nb[i].length === 1 && g.bonds[nb[i][0].bond].order === 3) role[i] = "nitrile-n";
+    else fail("functional-group"); // C=N, elements outside the scope …
   });
 
   // Rings that share atoms form one system. A system of one ring or of two rings can be named; larger ones cannot.
@@ -246,51 +249,65 @@ function build(g: Graph): NamingResult {
   const acyclicC = (a: number) => role[a] === "C" && !ringOf[a] && !polyOf[a];
   const on = (a: number, r: Role) => nb[a].filter((x) => role[x.atom] === r);
 
-  // carbons with a C=O bond: acid, ester, aldehyde or ketone
+  // carbons with a C=O or C≡N bond: acid, ester, amide, nitrile, aldehyde or ketone
   const carbonyl = new Array<Carbonyl | undefined>(n);
   g.atoms.forEach((atom, c) => {
-    if (role[c] !== "C" || !on(c, "oxo").length) return;
+    if (role[c] !== "C") return;
+    if (on(c, "nitrile-n").length) {
+      // a nitrile carbon sits on carbon only: no cyanates, no cyanamides
+      if (on(c, "C").length + 1 !== nb[c].length) fail("functional-group");
+      return void (carbonyl[c] = "nitrile");
+    }
+    if (!on(c, "oxo").length) return;
     const oh = on(c, "hydroxy").length;
     const or = on(c, "ether").length;
+    const am = on(c, "amine").length;
     const cc = on(c, "C");
-    // not covered: CO2, carbonates, amides, acid halides, ketenes. A C=O next to the oxygen or nitrogen of a ring is named like a ketone: oxolan-2-one
-    if (on(c, "oxo").length > 1 || oh + or > 1 || 1 + oh + or + cc.length + on(c, "hetero").length !== nb[c].length || cc.some((x) => g.bonds[x.bond].order !== 1)) fail("functional-group");
-    carbonyl[c] = oh ? "acid" : or ? "ester" : atom.h ? "aldehyde" : "ketone";
+    // not covered: CO2, carbonates, carbamates, ureas, acid halides, ketenes. A C=O next to the oxygen or nitrogen of a ring is named like a ketone: oxolan-2-one
+    if (on(c, "oxo").length > 1 || oh + or + am > 1 || (am && on(c, "hetero").length) || 1 + oh + or + am + cc.length + on(c, "hetero").length !== nb[c].length || cc.some((x) => g.bonds[x.bond].order !== 1)) fail("functional-group");
+    carbonyl[c] = oh ? "acid" : or ? "ester" : am ? "amide" : atom.h ? "aldehyde" : "ketone";
   });
   const esters = carbonyl.filter((k) => k === "ester").length;
   // an ether oxygen between two C=O carbons is an anhydride; two-word names cover one ester group only
   if (esters > 1 || (esters && carbonyl.includes("acid"))) fail("functional-group");
   role.forEach((r, o) => {
     if (r === "ether" && nb[o].every((x) => carbonyl[x.atom])) fail("functional-group");
+    if (r === "amine" && nb[o].filter((x) => carbonyl[x.atom] === "amide").length > 1) fail("functional-group"); // an imide
   });
 
   const present: Record<Principal, boolean> = {
     acid: carbonyl.includes("acid"),
     ester: esters > 0,
+    amide: carbonyl.includes("amide"),
+    nitrile: carbonyl.includes("nitrile"),
     aldehyde: carbonyl.includes("aldehyde"),
     ketone: carbonyl.includes("ketone"),
     alcohol: role.some((r, o) => r === "hydroxy" && carbonyl[nb[o][0].atom] !== "acid"),
     amine: role.includes("amine"),
   };
   const principal = PRINCIPAL.find((k) => present[k]);
-  /** an acid, ester or aldehyde carbon that is the group itself: –COOH, –COOR, –CHO */
-  const isGroupCarbon = (a: number) => (principal === "acid" || principal === "ester" || principal === "aldehyde") && carbonyl[a] === principal;
+  /** a carbon that is the group itself: –COOH, –COOR, –CONH2, –CN, –CHO */
+  const isGroupCarbon = (a: number) => !!principal && principal !== "ketone" && carbonyl[a] === principal;
   const suffixKind = (c: Candidate): SuffixKind | null => {
     if (!principal) return null;
     if (principal === "alcohol") return "ol";
     if (principal === "amine") return "amine";
     if (principal === "ketone") return "one";
+    if (principal === "amide") return c.ring ? "carboxamide" : "amide";
+    if (principal === "nitrile") return c.ring ? "carbonitrile" : "nitrile";
     if (principal === "aldehyde") return c.ring ? "carbaldehyde" : "al";
     if (principal === "acid") return c.ring ? "carboxylic" : "oic";
     return c.ring ? "carboxylate" : "oate";
   };
 
   // ---- building blocks --------------------------------------------------------------------
-  /** Every maximal carbon chain that starts at `start` and avoids rings (and `prev`). */
+  /** a nitrile carbon is part of the chain only where it gives the ending; elsewhere it is "cyano" */
+  const inChain = (a: number, group: boolean) => acyclicC(a) && !(carbonyl[a] === "nitrile" && (group || principal !== "nitrile"));
+  /** Every maximal carbon chain that starts at `start` and avoids rings (and `prev`). `prev` is -1 for the parent. */
   const pathsFrom = (start: number, prev: number): number[][] => {
     const out: number[][] = [];
     const walk = (path: number[], before: number) => {
-      const next = nb[path[path.length - 1]].filter((x) => x.atom !== before && acyclicC(x.atom));
+      const next = nb[path[path.length - 1]].filter((x) => x.atom !== before && inChain(x.atom, prev >= 0));
       if (!next.length) out.push([...path]);
       for (const x of next) {
         path.push(x.atom);
@@ -334,7 +351,7 @@ function build(g: Graph): NamingResult {
     }
     c.atoms.forEach((a, i) => {
       const locant = c.assembly && i >= len / 2 ? i - len / 2 + 1.5 : i + 1; // 1′ … 6′ on the second ring
-      // this carbon is the group itself: the end of a chain that is –COOH, –COOR or –CHO, or a C=O inside the parent
+      // this carbon is the group itself: the end of a chain that is –COOH, –COOR, –CONH2, –CN or –CHO, or a C=O inside the parent
       const end = !c.ring && (i === 0 || i === len - 1) && isGroupCarbon(a) && !!kind;
       const named = end || (kind === "one" && carbonyl[a] === "ketone");
       if (named) f.suffix.push(locant);
@@ -345,6 +362,8 @@ function build(g: Graph): NamingResult {
         const branch = { locant, atom: x.atom, from: a };
         if (r === "oxo") {
           if (!named) f.branches.push(branch); // "oxo"
+        } else if (r === "nitrile-n") {
+          if (!end) fail("functional-group"); // the nitrogen of the nitrile belongs to the ending
         } else if (order !== 1) {
           // a carbon group on a double bond is an "ylidene" group; its E or Z would need a locant of its own
           if (r !== "C" || order !== 2) fail("functional-group");
@@ -361,7 +380,12 @@ function build(g: Graph): NamingResult {
         } else if (r === "amine" && kind === "amine") {
           f.suffix.push(locant);
           for (const y of nb[x.atom]) if (y.atom !== a) f.onN.push({ locant: 0, atom: y.atom, from: x.atom });
-        } else if (r === "C" && c.ring && kind && isGroupCarbon(x.atom)) f.suffix.push(locant); // -carbaldehyde, -carboxylic acid
+        } else if (r === "amine" && end && kind === "amide") {
+          for (const y of nb[x.atom]) if (y.atom !== a) f.onN.push({ locant: 0, atom: y.atom, from: x.atom });
+        } else if (r === "C" && c.ring && kind && isGroupCarbon(x.atom)) {
+          f.suffix.push(locant); // -carbaldehyde, -carboxylic acid, -carboxamide
+          if (kind === "carboxamide") for (const am of on(x.atom, "amine")) for (const y of nb[am.atom]) if (y.atom !== x.atom) f.onN.push({ locant: 0, atom: y.atom, from: am.atom });
+        }
         else f.branches.push(branch);
       }
     });
@@ -389,10 +413,11 @@ function build(g: Graph): NamingResult {
       else if (r === "oxo") p = { atoms: [b.atom], simple: "oxo" };
       else if (r === "nitro") p = { atoms: [b.atom, ...on(b.atom, "nitro-o").map((x) => x.atom)], simple: "nitro" };
       else if (r === "amine") {
-        // –NH2 only; a nitrogen with groups of its own would be (methylamino)
-        if (nb[b.atom].length > 1) fail("functional-group");
-        p = { atoms: [b.atom], simple: "amino" };
-      } else if (r === "ether") {
+        const own = nb[b.atom].filter((x) => x.atom !== b.from).map((x) => namePrefix({ locant: 1, atom: x.atom, from: b.atom }));
+        // –NH2, or a nitrogen with groups of its own: methylamino
+        p = own.length ? { atoms: [b.atom, ...own.flatMap((x) => x.atoms)], amino: cite(own) } : { atoms: [b.atom], simple: "amino" };
+      } else if (carbonyl[b.atom] === "nitrile") p = { atoms: [b.atom, ...on(b.atom, "nitrile-n").map((x) => x.atom)], simple: "cyano" };
+      else if (r === "ether") {
         const far = nb[b.atom].find((x) => x.atom !== b.from)!.atom;
         if (carbonyl[far]) fail("functional-group"); // R–CO–O– as a side group
         const node = nameGroup(far, b.atom);
@@ -493,7 +518,7 @@ function build(g: Graph): NamingResult {
   const ringSets: Candidate[] = [...systems, ...assemblies, ...rings.map((atoms) => ({ atoms, ring: true, aromatic: isAromatic(atoms) }))];
   const chainSets: Candidate[] = g.atoms
     .map((_, i) => i)
-    .filter((a) => acyclicC(a) && nb[a].filter((x) => acyclicC(x.atom)).length <= 1) // chain ends
+    .filter((a) => inChain(a, false) && nb[a].filter((x) => inChain(x.atom, false)).length <= 1) // chain ends
     .flatMap((end) => pathsFrom(end, -1))
     .map((atoms) => ({ atoms, ring: false, aromatic: false }));
   // most principal groups; a two-ring system before a ring before a chain; then the larger ring, or the chain by chainKey
@@ -667,7 +692,7 @@ function checkMultipliers(prefixes: Prefix[]): void {
     const count = (counts.get(citationKey(p)) ?? 0) + 1;
     counts.set(citationKey(p), count);
     // groups with their own prefixes take bis, tris …, and that table is shorter
-    const table = p.node?.prefixes.length ? COMPLEX_MULTIPLIERS : MULTIPLIERS;
+    const table = p.node?.prefixes.length || p.amino ? COMPLEX_MULTIPLIERS : MULTIPLIERS;
     if (count >= COMPLEX_MULTIPLIERS.length && count >= table.length) fail("too-many-identical");
   }
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { cardSvg, fileName, subscript } from "./export";
+import { cardSvg, fileName } from "./export";
+import { subscript } from "../formulaText";
 
 describe("export", () => {
   it("names the file after the compound and the day", () => {

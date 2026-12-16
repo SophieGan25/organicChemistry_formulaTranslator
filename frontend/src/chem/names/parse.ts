@@ -6,6 +6,7 @@ import { graphFromSmiles, toSmiles, writingOrder, type Bond, type Graph } from "
 import { withEZForms } from "../isomers/ez";
 import { nameStructure, type NameNode, type Poly, type SuffixKind } from "../naming/namer";
 import { canonicalSmiles } from "../rdkit";
+import { AT_END } from "./render";
 import { COMPLEX_MULTIPLIERS, HALOGENS, HETERO_RINGS, MULTIPLIERS, SIMPLE_PREFIX, STEMS, WORDS, type HeteroRing, type SimplePrefix } from "./tables";
 
 /**
@@ -21,6 +22,8 @@ export interface PGroup extends PFeature {
   node?: PNode;
   /** bound through an oxygen atom (methoxy), or by a double bond (methylidene) */
   link?: "oxy" | "ylidene";
+  /** the groups on a nitrogen: methylamino */
+  amino?: PGroup[];
 }
 export interface PNode {
   kind: "chain" | "ring" | "benzene";
@@ -62,6 +65,11 @@ const RETAINED_GROUPS: [RegExp, string][] = [
   [/vinyl/g, "ethenyl"],
   [/allyl/g, "(prop-2-enyl)"],
   [/benzyl/g, "(phenylmethyl)"],
+  [/acetamido/g, "((1-oxoethyl)amino)"],
+  [/acetyl(?!en)/g, "(1-oxoethyl)"],
+  [/acetamid(?=e?$)/, "ethanamid"],
+  [/formamid(?=e?$)/, "methanamid"],
+  [/acetonitril(?=e?$)/, "ethannitril"],
 ];
 const alkyl = (n: number, extra: Partial<PNode> = {}): PGroup => ({ locants: [1], count: 1, node: { kind: "chain", n, attach: 1, groups: [], ...extra } });
 /** Benzene with one group that has a name of its own. The group sits on carbon 1. */
@@ -76,8 +84,8 @@ const RETAINED_PARENTS: [string, PGroup][] = [
 const SIMPLE = Object.entries(SIMPLE_PREFIX).flatMap(([key, words]) => [...new Set(Object.values(words))].map((word) => [word, key as SimplePrefix] as const));
 /** both languages, written without a space: "oicacid", "säure" */
 const both = (pick: (w: (typeof WORDS)["en"]) => string) => [...new Set([pick(WORDS.en), pick(WORDS.de)].map((word) => word.replace(" ", "")))];
-const SUFFIXES = (["ol", "amine", "one", "al", "oic", "oate", "carbaldehyde", "carboxylic", "carboxylate"] as const).map((kind) => [kind, both((w) => w[kind])] as const);
-const RETAINED_SUFFIXES = (["ol", "amine", "carbaldehyde", "carboxylic", "carboxylate"] as const).map((kind) => [kind, both((w) => w.retained[kind])] as const);
+const SUFFIXES = (["ol", "amine", "one", "al", "oic", "oate", "carbaldehyde", "carboxylic", "carboxylate", "amide", "nitrile", "carboxamide", "carbonitrile"] as const).map((kind) => [kind, both((w) => w[kind])] as const);
+const RETAINED_SUFFIXES = (["ol", "amine", "carbaldehyde", "carboxylic", "carboxylate", "carboxamide", "carbonitrile"] as const).map((kind) => [kind, both((w) => w.retained[kind])] as const);
 /** oxolane, oxolan (before -2-one), Oxolan; pyrrole for 1H-pyrrole */
 /** 1,1′-biphenyl and 1,1′-bi(cyclohexane), with or without their locants, and in brackets before an ending: [1,1′-biphenyl]-4-ol */
 const ASSEMBLY_WORDS = (
@@ -88,7 +96,7 @@ const ASSEMBLY_WORDS = (
 ).map(([node, words]) => [node, words.flatMap((w) => [w, `1,1'-${w}`]).flatMap((w) => [w, `(${w})`])] as const);
 const HETERO_WORDS = HETERO_RINGS.map((ring) => [ring, [...new Set([ring.en, ring.en.replace(/e$/, ""), ring.de].flatMap((word) => [word.toLowerCase(), word.toLowerCase().replace(/^1h-/, "")]))]] as const);
 /** endings that sit at the end of a chain and take no locant */
-const atEnd = (kind: SuffixKind) => kind === "al" || kind === "oic" || kind === "oate";
+const atEnd = (kind: SuffixKind) => AT_END.includes(kind);
 const isEster = (kind?: SuffixKind) => kind === "oate" || kind === "carboxylate";
 
 type R<T> = [T, number][];
@@ -204,16 +212,19 @@ function grammar(s: string) {
       }
     return out;
   };
-  const group = (i: number): R<Pick<PGroup, "simple" | "node" | "link">> => {
-    const out: R<Pick<PGroup, "simple" | "node" | "link">> = [];
+  const group = (i: number): R<Pick<PGroup, "simple" | "node" | "link" | "amino">> => {
+    const out: R<Pick<PGroup, "simple" | "node" | "link" | "amino">> = [];
     for (const [word, simple] of SIMPLE) for (const k of lits(i, [word])) out.push([{ simple }, k]);
     out.push(...carbonGroup(i));
     if (s[i] === "(") {
       // [(1E)-prop-1-enyl]: the form of a double bond inside the group
       const labels = STEREO.exec(s.slice(i + 1));
       const start = i + 1 + (labels?.[0].length ?? 0);
-      for (const [groups, k] of substituents(start))
+      for (const [groups, k] of substituents(start)) {
+        // (methylamino), [ethyl(methyl)amino]: the groups in front are on the nitrogen
+        if (groups.length && !labels && s.startsWith("amino)", k)) out.push([{ amino: groups }, k + 6]);
         for (const [g, e] of carbonGroup(k)) if (s[e] === ")") out.push([{ ...g, node: { ...g.node!, groups, stereo: labels?.[1] } }, e + 1]);
+      }
     }
     return out;
   };
@@ -269,7 +280,7 @@ export function parseName(input: string): ParsedName[] {
     position = ({ o: 2, m: 3, p: 4 } as const)[prefix[1][0] as "o" | "m" | "p"];
     text = text.slice(prefix[0].length);
   }
-  text = text.replace(/^n-(?!.*(?:amin|anilin))/, ""); // n-butane: the unbranched chain, which is what the plain name means. N-methyl… of an amine stays.
+  text = text.replace(/^n-(?!.*(?:ami[nd]|anilin))/, ""); // n-butane: the unbranched chain, which is what the plain name means. N-methyl… of an amine or amide stays.
   for (const [from, to] of RETAINED_GROUPS) text = text.replace(from, to);
   if (!text || /[^a-zäöü0-9,.()'\s-]/.test(text)) return [];
 
@@ -302,7 +313,8 @@ export function parseName(input: string): ParsedName[] {
 
   // "tetradecylbenzene" is one C14 group rather than four decyl groups: the reading with the fewest groups comes first
   const size = (node: PNode) => node.groups.reduce((sum, g) => sum + g.count, 0);
-  const inGroups = (node: PNode): string[] => [node.stereo ?? "", ...node.groups.flatMap((g) => (g.node ? inGroups(g.node) : []))].filter(Boolean);
+  const ofGroups = (groups: PGroup[]): string[] => groups.flatMap((g) => (g.node ? inGroups(g.node) : ofGroups(g.amino ?? [])));
+  const inGroups = (node: PNode): string[] => [node.stereo ?? "", ...ofGroups(node.groups)].filter(Boolean);
   return [...found.values()]
     .sort((a, b) => size(a) - size(b))
     .map((node) => ({ node, stereo: [...stereo, ...inGroups(node).flatMap((labels) => labels.split(",").map((part) => ({ ez: part.at(-1)!.toUpperCase() as "E" | "Z" })))], position }));
@@ -378,7 +390,7 @@ interface Sites {
 /** Adds the principal group at carbon `at`. false: the carbon has no bond left for it. */
 function addSuffix(m: Mol, kind: SuffixKind, at: number, sites: Sites): boolean {
   // -carbaldehyde, -carboxylic acid: the group has a carbon of its own
-  const c = kind === "carbaldehyde" || kind === "carboxylic" || kind === "carboxylate" ? m.on(at, "C") : at;
+  const c = kind === "carbaldehyde" || kind === "carboxylic" || kind === "carboxylate" || kind === "carboxamide" || kind === "carbonitrile" ? m.on(at, "C") : at;
   if (c < 0) return false;
   switch (kind) {
     case "ol":
@@ -393,6 +405,12 @@ function addSuffix(m: Mol, kind: SuffixKind, at: number, sites: Sites): boolean 
     case "oic":
     case "carboxylic":
       return m.on(c, "O", 2) >= 0 && m.on(c, "O") >= 0;
+    case "amide":
+    case "carboxamide":
+      return m.on(c, "O", 2) >= 0 && sites.nitrogen.push(m.on(c, "N")) > 0 && sites.nitrogen.at(-1)! >= 0;
+    case "nitrile":
+    case "carbonitrile":
+      return m.on(c, "N", 3) >= 0;
     case "oate":
     case "carboxylate":
       return m.on(c, "O", 2) >= 0 && sites.oxygen.push(m.on(c, "O")) > 0 && sites.oxygen.at(-1)! >= 0;
@@ -482,12 +500,20 @@ function* copies(mol: Mol, g: PGroup, locs: number[], k: number, sites: Sites): 
     for (const built of build(m, g.node, at, g.link === "ylidene" ? 2 : 1)) yield* copies(built.mol, g, locs, k + 1, sites);
     return;
   }
+  if (g.amino) {
+    const n = m.on(at, "N");
+    if (n >= 0) for (const built of attach(m, g.amino, 0, { atoms: [n], nitrogen: [], oxygen: [] })) yield* copies(built.mol, g, locs, k + 1, sites);
+    return;
+  }
   let fits: boolean;
   if (g.simple === "nitro") {
     const n = m.add("N", 1);
     fits = m.bond(n, at) && m.bond(n, m.add("O"), 2) && m.bond(n, m.add("O", -1));
   } else if (g.simple === "oxo") fits = m.on(at, "O", 2) >= 0;
-  else fits = m.on(at, g.simple === "hydroxy" ? "O" : g.simple === "amino" ? "N" : ELEMENT_OF[g.simple!]) >= 0;
+  else if (g.simple === "cyano") {
+    const c = m.on(at, "C");
+    fits = c >= 0 && m.on(c, "N", 3) >= 0;
+  } else fits = m.on(at, g.simple === "hydroxy" ? "O" : g.simple === "amino" ? "N" : ELEMENT_OF[g.simple!]) >= 0;
   if (fits) yield* copies(m, g, locs, k + 1, sites);
 }
 
@@ -547,7 +573,7 @@ function sameParent(rdkit: RDKitModule, c: { g: Graph; written: string; atoms: n
 }
 
 /** every E and Z of a name: those of the parent, and those inside its side groups */
-const allStereo = (node: NameNode): { locant?: number; ez: string }[] => [...node.stereo, ...node.prefixes.flatMap((p) => (p.node ? allStereo(p.node).map((s) => ({ ez: s.ez })) : []))];
+const allStereo = (node: NameNode): { locant?: number; ez: string }[] => [...node.stereo, ...node.prefixes.flatMap((p) => ((p.node ? allStereo(p.node) : (p.amino ?? []).flatMap((q) => (q.node ? allStereo(q.node) : []))).map((s) => ({ ez: s.ez }))))];
 
 function hasStereo(rdkit: RDKitModule, smiles: string, wanted: ParsedName["stereo"], withLocants: boolean): boolean {
   const g = graphFromSmiles(rdkit, smiles);

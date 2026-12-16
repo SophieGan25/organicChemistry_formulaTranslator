@@ -1,6 +1,7 @@
 // One result as a picture (§4.9): the drawing, the name, the formulas and the colour legend.
 // The SVG is put together in the browser from the drawing RDKit already made; the PNG is that SVG on a canvas.
 // Nothing is sent to a server.
+import { SUB } from "../formulaText";
 import type { Segment } from "../names/render";
 
 type Coloured = Pick<Segment, "text" | "role">[];
@@ -14,10 +15,6 @@ export interface Card {
   /** small print under the lines: what E and Z mean, the colour legend */
   notes: string[];
 }
-
-const SUB = "₀₁₂₃₄₅₆₇₈₉";
-/** CH3–CH2–OH → CH₃–CH₂–OH: marks the counts of a formula, so the picture can set them as subscripts */
-export const subscript = (formula: string) => formula.replace(/(?<=[A-Za-z)])\d+/g, (digits) => [...digits].map((d) => SUB[Number(d)]).join(""));
 
 // A count is set lower and smaller. The empty-looking span after it moves the line back up (it holds a zero-width space).
 const escape = (text: string) =>

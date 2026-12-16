@@ -8,7 +8,7 @@ import { EXPLAIN } from "../chem/explain/texts";
 import { atomLocants, renderName, type NameStyle, type Segment } from "../chem/names/render";
 import type { Lang } from "../chem/names/tables";
 import { TEXT } from "../text";
-import { BUTTON, CHIP } from "./ui";
+import { BUTTON, CHIP, Prose } from "./ui";
 
 interface Props {
   rdkit: RDKitModule;
@@ -32,11 +32,11 @@ const StepText = ({ step, lang, example = true }: { step: ExplainStep; lang: Lan
   return (
     <>
       <p>
-        <span className="font-medium">{t.rule}:</span> {step.rule}
+        <span className="font-medium">{t.rule}:</span> <Prose>{step.rule}</Prose>
       </p>
       {example && (
         <p className="mt-2">
-          <span className="font-medium">{t.example}:</span> {step.example}
+          <span className="font-medium">{t.example}:</span> <Prose>{step.example}</Prose>
         </p>
       )}
     </>
@@ -94,7 +94,7 @@ export function Explanation({ rdkit, smiles, subject, lang, style, tryFirst, onT
                 <ol className="mt-1 list-decimal space-y-2 pl-6 text-sm">
                   {list.map((s) => (
                     <li key={s.id}>
-                      <p className="font-medium">{s.title}</p>
+                      <p className="font-medium"><Prose>{s.title}</Prose></p>
                       <StepText step={s} lang={lang} />
                     </li>
                   ))}
@@ -127,7 +127,7 @@ export function Explanation({ rdkit, smiles, subject, lang, style, tryFirst, onT
           <ol className="mt-3 list-decimal space-y-3 pl-6">
             {nameWay.map((s) => (
               <li key={s.id}>
-                <p className="font-medium">{s.title}</p>
+                <p className="font-medium"><Prose>{s.title}</Prose></p>
                 <StepText step={s} lang={lang} example={!generalOnly} />
               </li>
             ))}
@@ -169,7 +169,7 @@ export function Explanation({ rdkit, smiles, subject, lang, style, tryFirst, onT
                       <span className="flex size-7 shrink-0 items-center justify-center self-center rounded-full bg-ink/8 text-sm font-medium" aria-hidden="true">
                         {i + 1}
                       </span>
-                      <span className="min-w-0 flex-1 text-lg leading-snug font-medium [overflow-wrap:anywhere]">{s.title}</span>
+                      <span className="min-w-0 flex-1 text-lg leading-snug font-medium [overflow-wrap:anywhere]"><Prose>{s.title}</Prose></span>
                       {s.ref && (
                         <span className="shrink-0 text-xs text-muted">
                           {t.iupac} {s.ref}
@@ -180,11 +180,11 @@ export function Explanation({ rdkit, smiles, subject, lang, style, tryFirst, onT
                       <StepText step={s} lang={lang} example={!generalOnly && !asking} />
                       {asking && s.question && (
                         <fieldset className="mt-3 rounded-lg bg-ground p-3">
-                          <legend className="float-left mb-2 w-full font-medium">{s.question.text}</legend>
+                          <legend className="float-left mb-2 w-full font-medium"><Prose>{s.question.text}</Prose></legend>
                           <div className="flex flex-wrap gap-2">
                             {s.question.choices.map((choice, k) => (
                               <button key={choice} type="button" onClick={() => setAnswers({ ...answers, [key]: k })} className={`${BUTTON} bg-surface`}>
-                                {choice}
+                                <Prose>{choice}</Prose>
                               </button>
                             ))}
                             <button type="button" onClick={() => setAnswers({ ...answers, [key]: -1 })} className="h-11 cursor-pointer px-2 text-sm text-action underline underline-offset-2 pointer-fine:h-10">
@@ -199,7 +199,7 @@ export function Explanation({ rdkit, smiles, subject, lang, style, tryFirst, onT
                           <svg className="size-5" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                             <path d={picked === s.question.answer ? "M4.5 10.5l3.5 3.5 7.5-8" : "M5.5 5.5l9 9m0-9l-9 9"} />
                           </svg>
-                          {picked === s.question.answer ? t.right : `${t.wrong}. ${t.answerIs}: ${s.question.choices[s.question.answer]}`}
+                          <Prose>{picked === s.question.answer ? t.right : `${t.wrong}. ${t.answerIs}: ${s.question.choices[s.question.answer]}`}</Prose>
                         </p>
                       )}
                     </div>

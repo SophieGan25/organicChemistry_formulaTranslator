@@ -48,7 +48,7 @@ const en = {
       Your input was read as: <b className="font-medium text-ink">{text}</b> ({kind}).
     </>
   ),
-  kinds: { molecular: "molecular formula", condensed: "structural formula", smiles: "SMILES", name: "name", common: "common name" } satisfies Record<Kind, string>,
+  kinds: { molecular: "molecular formula", condensed: "condensed structural formula", smiles: "SMILES", name: "name", common: "common name" } satisfies Record<Kind, string>,
   changed: "Corrected",
   changes: { case: "capital letters", spaces: "spaces removed" } satisfies Record<Change, string>,
   didYouMean: "Did you mean …?",
@@ -110,6 +110,13 @@ const en = {
   skeletal: "Skeletal formula",
   displayed: "Displayed formula",
   condensed: "Condensed structural formula",
+  resonance: {
+    heading: "Resonance structures",
+    form: (i: number) => `resonance structure ${i}`,
+    note: (n: number) =>
+      "The double bonds of an aromatic ring can be drawn in more than one way. No single drawing is the real structure: the electrons of the double bonds are spread over the whole ring. The arrow ↔ means resonance, which is not a reaction." +
+      (n > 2 ? ` This compound has ${n} such drawings; here are two of them.` : ""),
+  },
   noCondensed: "A ring cannot be written on one line.",
   export: { png: "PNG", svg: "SVG", print: "Print / PDF", label: "Save this result", legend: "Bold blue: main chain. Underlined orange: side group." },
   analysis: {
@@ -251,7 +258,7 @@ const de: typeof en = {
       Deine Eingabe wurde gelesen als: <b className="font-medium text-ink">{text}</b> ({kind}).
     </>
   ),
-  kinds: { molecular: "Summenformel", condensed: "Strukturformel", smiles: "SMILES", name: "Name", common: "Trivialname" },
+  kinds: { molecular: "Summenformel", condensed: "Halbstrukturformel (Mischformel)", smiles: "SMILES", name: "Name", common: "Trivialname" },
   changed: "Korrigiert",
   changes: { case: "Großbuchstaben", spaces: "Leerzeichen entfernt" },
   didYouMean: "Meintest du …?",
@@ -310,7 +317,14 @@ const de: typeof en = {
   molecular: "Summen\u00adformel",
   skeletal: "Skelett\u00adformel",
   displayed: "Struktur\u00adformel",
-  condensed: "Halb\u00adstruktur\u00adformel",
+  condensed: "Halb\u00adstruktur\u00adformel (Misch\u00adformel)",
+  resonance: {
+    heading: "Mesomere Grenzstrukturen (Resonanzstrukturen)",
+    form: (i) => `Grenzstruktur ${i}`,
+    note: (n) =>
+      "Die Doppelbindungen eines aromatischen Rings kann man auf mehr als eine Art zeichnen. Keine Zeichnung allein ist die wirkliche Struktur: Die Elektronen der Doppelbindungen sind über den ganzen Ring verteilt. Der Pfeil ↔ steht für Mesomerie und nicht für eine Reaktion." +
+      (n > 2 ? ` Diese Verbindung hat ${n} solche Zeichnungen, hier stehen zwei davon.` : ""),
+  },
   noCondensed: "Ein Ring lässt sich nicht in einer Zeile schreiben.",
   export: { png: "PNG", svg: "SVG", print: "Drucken / PDF", label: "Dieses Ergebnis speichern", legend: "Fett und blau: Hauptkette. Unterstrichen und orange: Seitengruppe." },
   analysis: {

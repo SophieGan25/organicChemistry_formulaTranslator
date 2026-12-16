@@ -20,6 +20,9 @@ const text = (smiles: string) => pieces(smiles)?.map((p) => p.text).join("") ?? 
 describe("condensedFormula", () => {
   it.each([
     ["CCCC", "CH3–CH2–CH2–CH3"],
+    ["CC(N)=O", "CH3–C(=O)(NH2)"],
+    ["CNC(C)=O", "CH3–C(=O)–NH–CH3"],
+    ["CC#N", "CH3–C≡N"],
     ["CCC(C)C", "CH3–CH(CH3)–CH2–CH3"],
     ["CC(C)(C)C", "CH3–C(CH3)2–CH3"],
     ["CC=C(C)C", "CH3–C(CH3)=CH–CH3"],

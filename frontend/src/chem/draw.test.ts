@@ -44,3 +44,21 @@ describe("structureSvg", () => {
     expect(structureSvg(rdkit, "C(", null, 200, 150)).toBe("");
   });
 });
+
+describe("lone pairs", () => {
+  const pairs = (smiles: string, displayed = true) => {
+    const count: Record<string, number> = {};
+    for (const [, atom] of structureSvg(rdkit, smiles, null, 440, 300, { displayed }).matchAll(/class='lone-pair on-(\d+)'/g)) count[atom] = (count[atom] ?? 0) + 1;
+    return count;
+  };
+  it.each([
+    ["CCO", { 2: 2 }],
+    ["CN", { 1: 1 }],
+    ["CC(=O)O", { 2: 2, 3: 2 }],
+    ["CCl", { 1: 3 }],
+    ["C[N+](=O)[O-]", { 2: 2, 3: 3 }], // none on N+
+    ["CC#N", { 2: 1 }],
+    ["CC", {}],
+  ])("%s", (smiles, want) => expect(pairs(smiles)).toEqual(want));
+  it("has none in a skeletal formula", () => expect(pairs("CCO", false)).toEqual({}));
+});

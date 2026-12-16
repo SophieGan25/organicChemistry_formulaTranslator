@@ -1,9 +1,10 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { MainModule as RDKitModule } from "@rdkit/rdkit";
-import { analyse, family } from "../analysis/analyse";
+import { analyse, family, groupFormula } from "../analysis/analyse";
 import { condensedFormula } from "../condensed";
 import { graphFromSmiles } from "../graph";
 import { nameStructure } from "../naming/namer";
+import { REFERENCE } from "../naming/reference";
 import { getRDKit } from "../rdkit";
 import { explain, fromNameSteps, TABS, type Subject } from "./explain";
 
@@ -18,6 +19,31 @@ const subject = (smiles: string): Subject => {
   return { g, name, steps: named.ok ? named.steps : [], analysis: analyse(g), condensed: condensedFormula(g, name) };
 };
 const titles = (smiles: string) => explain("name", subject(smiles), "en", "current").map((s) => s.title);
+
+describe("nitrogen compounds", () => {
+  it("has complete texts on every tab, in both languages", () => {
+    const rows = REFERENCE.filter(([smiles, en]) => /N|n/.test(smiles) && /amid|nitril|amino|cyano/.test(en));
+    expect(rows.length).toBeGreaterThan(20);
+    for (const [smiles] of rows)
+      for (const lang of ["en", "de"] as const)
+        for (const tab of TABS)
+          for (const step of explain(tab, subject(smiles), lang, "current")) {
+            for (const text of [step.title, step.rule, step.example]) expect(text, `${smiles} ${tab} ${step.id}`).toMatch(/\S/);
+            expect(JSON.stringify(step), smiles).not.toMatch(/undefined|NaN|\[object/);
+            if (step.question) expect(step.question.answer, `${smiles} ${step.id}`).toBeGreaterThanOrEqual(0);
+          }
+  });
+
+  it.each([
+    ["CNc1ccccc1C(=O)O", "NHCH3"],
+    ["CN(C)c1ccc(C=O)cc1", "N(CH3)2"],
+    ["CCN(C)CC(=O)O", "N(C2H5)(CH3)"],
+  ])("%s has the side group –%s", (smiles, formula) => {
+    const { g, name } = subject(smiles);
+    const p = name!.prefixes[0];
+    expect(groupFormula(g, p.atoms, p.amino!.map((x) => x.atoms))).toBe(formula);
+  });
+});
 
 describe("analyse", () => {
   it.each([

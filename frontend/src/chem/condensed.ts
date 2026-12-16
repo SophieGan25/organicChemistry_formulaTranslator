@@ -69,6 +69,7 @@ export function condensedFormula(g: Graph, name: NameNode | null): Piece[] | nul
     // every other group goes in parentheses; equal groups are counted: C(CH3)2
     const groups = attached
       .filter((k) => !isHalogen(k.atom))
+      .sort((a, b) => g.bonds[b.bond].order - g.bonds[a.bond].order) // C(=O)(OH), C(=O)(NH2)
       .map((k) => {
         const order = g.bonds[k.bond].order;
         const inner = write(k.atom, u, -1).map((p) => p.text).join("");

@@ -73,6 +73,7 @@ export function citationKey(prefix: Prefix): string {
 /** The name of a side group without its locant: "methyl", "(1-methylethyl)" without the parentheses, "methoxy", "methylidene" */
 export function prefixName(prefix: Prefix, lang: Lang, style: NameStyle): string {
   if (prefix.simple) return SIMPLE_PREFIX[prefix.simple][lang];
+  if (prefix.amino) return citedGroups(prefix.amino, lang, style, false).map((p) => p.text).join("") + SIMPLE_PREFIX.amino[lang]; // methylamino
   const node = prefix.node!;
   const w = WORDS[lang];
   const parts = nodeParts(node, lang, style);
@@ -88,6 +89,37 @@ export function prefixName(prefix: Prefix, lang: Lang, style: NameStyle): string
   return node.stereo.length ? `${stereoText(node)}-${name}` : name;
 }
 
+/** The side groups of a parent (or of a nitrogen) as they are written: identical ones are collected with a multiplier. */
+function citedGroups(cited: Prefix[], lang: Lang, style: NameStyle, showLocants: boolean): { text: string; atoms: number[] }[] {
+  const groups: { name: string; complex: boolean; carbon: boolean; locants: number[]; atoms: number[] }[] = [];
+  for (const p of cited) {
+    const name = prefixName(p, lang, style);
+    const last = groups[groups.length - 1];
+    if (last?.name === name) {
+      last.locants.push(p.locant);
+      last.atoms.push(...p.atoms);
+    } else {
+      // a group name with its own prefixes or locants goes in parentheses and takes bis, tris …
+      const complex = !!p.amino || (!!p.node && (p.node.prefixes.length > 0 || /\d/.test(name)));
+      groups.push({ name, complex, carbon: !!p.node, locants: [p.locant], atoms: [...p.atoms] });
+    }
+  }
+  return groups.map((gr, i) => {
+    const multiplier = (gr.complex ? COMPLEX_MULTIPLIERS : MULTIPLIERS)[gr.locants.length];
+    // a group on the nitrogen of an amine or amide always says so: N-methyl
+    const locants = showLocants || gr.locants.includes(0) ? `${i ? "-" : ""}${gr.locants.map(locantText).join(",")}-` : "";
+    // a name that has parentheses inside takes square brackets: [(1E)-prop-1-enyl]
+    // Without a locant in between, a carbon group would run into the group before it:
+    // cyclopropyl(methoxy)methanol is not (cyclopropylmethoxy)methanol
+    const runsOn = i > 0 && !locants && gr.carbon && gr.locants.length === 1;
+    const wrapped = !gr.complex && !runsOn ? gr.name : gr.name.includes("(") ? `[${gr.name}]` : `(${gr.name})`;
+    return { text: locants + multiplier + wrapped, atoms: gr.atoms };
+  });
+}
+
+/** endings that sit at the end of a chain and take no locant */
+export const AT_END: readonly SuffixKind[] = ["al", "oic", "oate", "amide", "nitrile"];
+
 interface Ending {
   locants: number[];
   shown: boolean;
@@ -98,37 +130,13 @@ function nodeParts(node: NameNode, lang: Lang, style: NameStyle): { prefixes: { 
   const w = WORDS[lang];
   const show = shownLocants(node);
 
-  // side groups: identical ones are collected with a multiplier
-  const groups: { name: string; complex: boolean; carbon: boolean; locants: number[]; atoms: number[] }[] = [];
-  for (const p of node.prefixes) {
-    const name = prefixName(p, lang, style);
-    const last = groups[groups.length - 1];
-    if (last?.name === name) {
-      last.locants.push(p.locant);
-      last.atoms.push(...p.atoms);
-    } else {
-      // a group name with its own prefixes or locants goes in parentheses and takes bis, tris …
-      const complex = !!p.node && (p.node.prefixes.length > 0 || /\d/.test(name));
-      groups.push({ name, complex, carbon: !!p.node, locants: [p.locant], atoms: [...p.atoms] });
-    }
-  }
-  const prefixes = groups.map((gr, i) => {
-    const multiplier = (gr.complex ? COMPLEX_MULTIPLIERS : MULTIPLIERS)[gr.locants.length];
-    // a group on the nitrogen always says so: N-methyl
-    const locants = show.prefix || gr.locants.includes(0) ? `${i ? "-" : ""}${gr.locants.map(locantText).join(",")}-` : "";
-    // a name that has parentheses inside takes square brackets: [(1E)-prop-1-enyl]
-    // Without a locant in between, a carbon group would run into the group before it:
-    // cyclopropyl(methoxy)methanol is not (cyclopropylmethoxy)methanol
-    const runsOn = i > 0 && !locants && gr.carbon && gr.locants.length === 1;
-    const wrapped = !gr.complex && !runsOn ? gr.name : gr.name.includes("(") ? `[${gr.name}]` : `(${gr.name})`;
-    return { text: locants + multiplier + wrapped, atoms: gr.atoms };
-  });
+  const prefixes = citedGroups(node.prefixes, lang, style, show.prefix);
 
   // parent: stem, then the endings in order
   const endings: Ending[] = [];
   const suffix = node.suffix;
-  // on a chain, -al, -oic acid and -oate sit at the ends: they take no locant
-  const atEnd = (kind: SuffixKind) => kind === "al" || kind === "oic" || kind === "oate";
+  // on a chain, the groups with a carbon of their own sit at the ends: they take no locant
+  const atEnd = (kind: SuffixKind) => AT_END.includes(kind);
   let text: string;
   let stem = true; // the text so far is a bare stem, which takes an "a" before di-, tri- …
   if (node.assembly) {

@@ -7,8 +7,8 @@ import { elementCounts, molecularFormula } from "../parsers/formula";
 /** What the carbon skeleton is, by its bonds and rings. "enyne": double and triple bonds together. */
 export type Skeleton = "alkane" | "cycloalkane" | "alkene" | "cycloalkene" | "alkyne" | "cycloalkyne" | "enyne" | "arene";
 /** Groups with atoms other than carbon and hydrogen, the highest-ranking class first. */
-export type ChemClass = "heterocycle" | "acid" | "ester" | "aldehyde" | "ketone" | "alcohol" | "phenol" | "amine" | "ether" | "halo" | "nitro";
-export const CLASS_ORDER: ChemClass[] = ["heterocycle", "acid", "ester", "aldehyde", "ketone", "alcohol", "phenol", "amine", "ether", "halo", "nitro"];
+export type ChemClass = "heterocycle" | "acid" | "ester" | "amide" | "nitrile" | "aldehyde" | "ketone" | "alcohol" | "phenol" | "amine" | "ether" | "halo" | "nitro";
+export const CLASS_ORDER: ChemClass[] = ["heterocycle", "acid", "ester", "amide", "nitrile", "aldehyde", "ketone", "alcohol", "phenol", "amine", "ether", "halo", "nitro"];
 export type GeneralFormula = "CnH2n+2" | "CnH2n" | "CnH2n-2" | "CnH2n-6";
 
 export interface Analysis {
@@ -60,15 +60,15 @@ export function analyse(g: Graph): Analysis {
 
   const found = new Set<ChemClass>();
   const ringAtoms = new Set(g.rings.flat());
+  /** is this carbon a C=O carbon? */
+  const carbonyl = (c: number) => neighbours(g, c).some((x) => g.atoms[x.atom].el === "O" && g.bonds[x.bond].order === 2);
   g.atoms.forEach((atom, i) => {
     const nb = neighbours(g, i);
     // an oxygen or nitrogen atom in a ring makes a heterocycle, not an ether or an amine
     if (ringAtoms.has(i) && !isC(i)) found.add("heterocycle");
     else if (atom.el in HALOGENS) found.add("halo");
-    else if (atom.el === "N") found.add(atom.charge ? "nitro" : "amine");
+    else if (atom.el === "N") found.add(atom.charge ? "nitro" : nb.some((x) => g.bonds[x.bond].order === 3) ? "nitrile" : nb.some((x) => isC(x.atom) && carbonyl(x.atom)) ? "amide" : "amine");
     else if (atom.el === "O" && !atom.charge && nb.length && nb.every((x) => isC(x.atom))) {
-      // the carbon atoms on this oxygen: is one of them a C=O carbon?
-      const carbonyl = (c: number) => neighbours(g, c).some((x) => g.atoms[x.atom].el === "O" && g.bonds[x.bond].order === 2);
       const single = g.bonds[nb[0].bond].order === 1;
       if (!single) {
         // C=O: acid and ester are found from their single-bonded oxygen
@@ -102,12 +102,17 @@ export function analyse(g: Graph): Analysis {
 export type Family = Skeleton | ChemClass | "other";
 export const FAMILY_ORDER: Family[] = [
   ...(["alkane", "cycloalkane", "alkene", "cycloalkene", "alkyne", "cycloalkyne", "enyne", "arene"] as const),
-  ...(["halo", "nitro", "alcohol", "phenol", "ether", "aldehyde", "ketone", "acid", "ester", "amine", "heterocycle", "other"] as const),
+  ...(["halo", "nitro", "alcohol", "phenol", "ether", "aldehyde", "ketone", "acid", "ester", "amide", "nitrile", "amine", "heterocycle", "other"] as const),
 ];
 export const family = (a: Analysis, named: boolean): Family => (named ? (a.classes[0] ?? a.skeleton) : "other");
 
-/** –CH3, –C2H5, –CH2Cl: the atoms of a side group as a formula */
-export function groupFormula(g: Graph, atoms: number[]): string {
+/** –CH3, –C2H5, –CH2Cl, –NHCH3: the atoms of a side group as a formula. `onN`: the groups on its nitrogen, for an amino group */
+export function groupFormula(g: Graph, atoms: number[], onN?: number[][]): string {
+  if (onN) {
+    const parts = onN.map((own) => groupFormula(g, own));
+    if (parts.length === 1) return `NH${parts[0]}`;
+    return parts[0] === parts[1] ? `N(${parts[0]})2` : `N(${parts[0]})(${parts[1]})`;
+  }
   const part: Graph = { ...g, atoms: atoms.map((a) => g.atoms[a]) };
   return molecularFormula(part);
 }

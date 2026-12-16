@@ -37,6 +37,24 @@ describe("generateIsomers", () => {
   // Not tested here: formulas such as C40H82, where Surge computes for minutes without printing.
   // Only ending the Web Worker stops that (isomerClient.ts), which needs a browser to test.
 
+  it("starts with the structures a class is likely to mean", async () => {
+    const first = async (formula: string) => (await generateIsomers(rdkit, formula)).isomers;
+    const c = (smiles: string) => canonicalSmiles(rdkit, smiles)!;
+    const list = await first("C8H9NO2");
+    expect(list[0]).toBe(c("CC(=O)Nc1ccc(O)cc1")); // paracetamol
+    expect(list).toContain(c("COC(=O)c1ccccc1N"));
+    expect(list).toContain(c("CCc1ccc([N+](=O)[O-])cc1"));
+    expect(list.filter((s) => s.includes("=C="))).toEqual([]);
+    expect(new Set(list).size).toBe(list.length);
+    expect(await first("C10H21NO")).toContain(c("CCCCCCCCCC(N)=O")); // a chain
+  });
+
+  it("lists nitro compounds, which Surge does not write", async () => {
+    const r = await generateIsomers(rdkit, "CH3NO2");
+    expect(r.complete).toBe(true);
+    expect(r.isomers).toContain(canonicalSmiles(rdkit, "C[N+](=O)[O-]"));
+  });
+
   it("puts E and Z forms next to each other", async () => {
     const r = await generateIsomers(rdkit, "C5H10");
     const i = r.isomers.indexOf(canonicalSmiles(rdkit, "C/C=C/CC")!);
